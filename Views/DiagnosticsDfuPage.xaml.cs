@@ -68,29 +68,38 @@ public sealed partial class DiagnosticsDfuPage : Page
 
     private async void StartStickCal_Click(object sender, RoutedEventArgs e)
     {
-        if (App.DeviceManager.ActiveDevice != null)
+        var dev = App.DeviceManager.ActiveDevice;
+        if (dev == null || !dev.SupportsHardwareConfig)
         {
-            await App.DeviceManager.ActiveDevice.SetCalibrationAsync(true, "StickTrigger");
-            App.MainWindowInstance?.ShowToast("校准开始", "请缓慢旋转左右摇杆并将扳机按到底部。", InfoBarSeverity.Informational);
+            App.MainWindowInstance?.ShowToast("无法开始校准", "请先通过支持硬件配置的 HID 通道连接手柄。", InfoBarSeverity.Warning);
+            return;
         }
+        await dev.SetCalibrationAsync(true, "StickTrigger");
+        App.MainWindowInstance?.ShowToast("校准开始", "请缓慢旋转左右摇杆并将扳机按到底部。", InfoBarSeverity.Informational);
     }
 
     private async void StartGyroCal_Click(object sender, RoutedEventArgs e)
     {
-        if (App.DeviceManager.ActiveDevice != null)
+        var dev = App.DeviceManager.ActiveDevice;
+        if (dev == null || !dev.SupportsHardwareConfig)
         {
-            await App.DeviceManager.ActiveDevice.SetCalibrationAsync(true, "Gyro");
-            App.MainWindowInstance?.ShowToast("陀螺仪校准", "请将手柄静止平放于桌面 3 秒。", InfoBarSeverity.Informational);
+            App.MainWindowInstance?.ShowToast("无法开始校准", "请先通过支持硬件配置的 HID 通道连接手柄。", InfoBarSeverity.Warning);
+            return;
         }
+        await dev.SetCalibrationAsync(true, "Gyro");
+        App.MainWindowInstance?.ShowToast("陀螺仪校准", "请将手柄静止平放于桌面 3 秒。", InfoBarSeverity.Informational);
     }
 
     private async void StopCal_Click(object sender, RoutedEventArgs e)
     {
-        if (App.DeviceManager.ActiveDevice != null)
+        var dev = App.DeviceManager.ActiveDevice;
+        if (dev == null || !dev.SupportsHardwareConfig)
         {
-            await App.DeviceManager.ActiveDevice.SetCalibrationAsync(false, "StickTrigger");
-            App.MainWindowInstance?.ShowToast("校准已结束", "校准数据已保存至手柄闪存。", InfoBarSeverity.Success);
+            App.MainWindowInstance?.ShowToast("未连接可校准设备", "当前没有正在进行硬件校准的手柄。", InfoBarSeverity.Warning);
+            return;
         }
+        await dev.SetCalibrationAsync(false, "StickTrigger");
+        App.MainWindowInstance?.ShowToast("校准已结束", "校准数据已保存至手柄闪存。", InfoBarSeverity.Success);
     }
 
     private async void PickFirmware_Click(object sender, RoutedEventArgs e)
@@ -110,10 +119,17 @@ public sealed partial class DiagnosticsDfuPage : Page
             FirmwarePathBox.Text = file.Path;
     }
 
+    private bool _dfuRunning;
+
     private async void StartDfu_Click(object sender, RoutedEventArgs e)
     {
+        if (_dfuRunning) return;
         var dev = App.DeviceManager.ActiveDevice;
-        if (dev == null) return;
+        if (dev == null || !dev.SupportsHardwareConfig)
+        {
+            App.MainWindowInstance?.ShowToast("无法执行固件升级", "请先使用 USB 有线连接支持 DFU 的 HID 手柄。", InfoBarSeverity.Warning);
+            return;
+        }
 
         string path = FirmwarePathBox.Text.Trim();
         if (string.IsNullOrEmpty(path) || !File.Exists(path))
@@ -122,9 +138,22 @@ public sealed partial class DiagnosticsDfuPage : Page
             return;
         }
 
-        var info = App.DeviceManager.DfuService.InspectFirmwareFile(path);
-        await App.DeviceManager.DfuService.ExecuteUpgradeAsync(dev, info);
-        App.MainWindowInstance?.ShowToast("DFU 流程完成", $"固件 {info.FileName} (CRC32: 0x{info.Crc32:X8}) 升级流程已执行完毕。", InfoBarSeverity.Success);
+        _dfuRunning = true;
+        try
+        {
+            var info = App.DeviceManager.DfuService.InspectFirmwareFile(path);
+            await App.DeviceManager.DfuService.ExecuteUpgradeAsync(dev, info);
+            App.MainWindowInstance?.ShowToast("DFU 流程完成", $"固件 {info.FileName} (CRC32: 0x{info.Crc32:X8}) 升级流程已执行完毕。", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            DfuStatusText.Text = $"升级失败：{ex.Message}";
+            App.MainWindowInstance?.ShowToast("DFU 升级异常", ex.Message, InfoBarSeverity.Error);
+        }
+        finally
+        {
+            _dfuRunning = false;
+        }
     }
 
     private void ClearLogs_Click(object sender, RoutedEventArgs e)

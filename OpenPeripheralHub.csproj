@@ -17,7 +17,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <EnableMsixTooling>true</EnableMsixTooling>
-    <DefaultItemExcludes>$(DefaultItemExcludes);GameSirControlWinUI\**;OpenPeripheralHub\**;GameSir Connect\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);OpenPeripheralHub\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

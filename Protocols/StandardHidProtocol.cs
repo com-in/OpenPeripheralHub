@@ -17,14 +17,15 @@ public sealed class StandardHidProtocol : IGamepadProtocol
     private readonly GamepadLiveState _state = new();
     private Timer? _heartbeatTimer;
 
-    public GameSirDeviceDescriptor Descriptor { get; }
+    public DeviceDescriptor Descriptor { get; }
     public string DevicePath => _transport.Info.DevicePath;
     public bool IsConnected => _transport.IsOpen;
+    public bool SupportsHardwareConfig => true;
 
     public event Action<GamepadLiveState>? StateUpdated;
     public event Action<string>? PacketLogged;
 
-    public StandardHidProtocol(GameSirDeviceDescriptor descriptor, HidDeviceInfo hidInfo)
+    public StandardHidProtocol(DeviceDescriptor descriptor, HidDeviceInfo hidInfo)
     {
         Descriptor = descriptor;
         _transport = new Win32HidTransport(hidInfo);
@@ -42,8 +43,9 @@ public sealed class StandardHidProtocol : IGamepadProtocol
         await ReadFirmwareVersionAsync();
         await SendRawAsync(new byte[] { ReportIdCmd, 0x0B }, "ReadCurrentProfile");
 
+        _heartbeatTimer?.Dispose();
         _heartbeatTimer = new Timer(_ => _ = SendHeartbeatAsync(false), null, 1500, 1500);
-        StateUpdated?.Invoke(_state);
+        StateUpdated?.Invoke(_state.Clone());
         return true;
     }
 
@@ -82,6 +84,16 @@ public sealed class StandardHidProtocol : IGamepadProtocol
         await ApplyLightingAsync(profile);
         await ApplyKeyMappingsAsync(profile);
         await ApplyMotionAsync(profile);
+        await ApplyReportRateAsync(profile.ReportRateHz);
+        await SendRawAsync(new byte[]
+        {
+            ReportIdCmd, 0x18,
+            (byte)Math.Clamp(profile.SleepTimeMinutes, 0, 120),
+            (byte)(profile.SmartStartStop ? 1 : 0),
+            (byte)(profile.SwitchLayoutABXY ? 1 : 0),
+            (byte)(profile.DpadDiagonalLock ? 1 : 0),
+            (byte)(profile.SwapDpadToLeftStick ? 1 : 0)
+        }, "WriteGlobalHardwareParams");
         await SendRawAsync(new byte[] { ReportIdCmd, 0x02, 0x01 }, "SaveAndCommitProfile");
     }
 
@@ -138,8 +150,8 @@ public sealed class StandardHidProtocol : IGamepadProtocol
 
     public async Task ApplyLightingAsync(GamepadProfile profile)
     {
-        byte en = (byte)(profile.Lighting.Enabled ? 1 : 0);
-        byte mode = (byte)profile.Lighting.Mode;
+        byte en = (byte)(profile.Lighting.Enabled && profile.Lighting.Mode != LightEffectMode.Disabled ? 1 : 0);
+        byte mode = en == 0 ? (byte)0 : (byte)profile.Lighting.Mode;
         await SendRawAsync(new byte[] { ReportIdCmd, 0x0D, en, mode }, $"SetLightStatus(en={en},mode={mode})");
 
         byte[] rgbPayload =
@@ -158,8 +170,8 @@ public sealed class StandardHidProtocol : IGamepadProtocol
         for (int i = 0; i < profile.KeyMappings.Count && (i * 7 + 6) < buf.Length; i++)
         {
             var m = profile.KeyMappings[i];
-            buf[i * 7 + 0] = (byte)i;
-            buf[i * 7 + 1] = (byte)(m.TargetType == "Disabled" ? 0xFF : i);
+            buf[i * 7 + 0] = HidKeyCodes.Resolve(m.SourceKey, (byte)i);
+            buf[i * 7 + 1] = m.TargetType == "Disabled" ? (byte)0xFF : HidKeyCodes.Resolve(m.TargetKey, (byte)i);
             buf[i * 7 + 2] = (byte)Math.Clamp(m.TurboHz, 0, 30);
             buf[i * 7 + 3] = (byte)(m.ToggleOnPress ? 1 : 0);
         }
@@ -192,7 +204,7 @@ public sealed class StandardHidProtocol : IGamepadProtocol
         for (int i = 0; i < macro.Steps.Count && (2 + i * 4 + 3) < payload.Length; i++)
         {
             var s = macro.Steps[i];
-            payload[2 + i * 4 + 0] = (byte)i;
+            payload[2 + i * 4 + 0] = HidKeyCodes.Resolve(s.KeyName, (byte)i);
             payload[2 + i * 4 + 1] = (byte)Math.Clamp(s.PressDurationMs / 10, 1, 255);
             payload[2 + i * 4 + 2] = (byte)Math.Clamp(s.DelayAfterMs / 10, 0, 255);
         }
@@ -274,13 +286,13 @@ public sealed class StandardHidProtocol : IGamepadProtocol
                 _state.LeftTrigger = data[9] / 255.0;
                 _state.RightTrigger = data[10] / 255.0;
             }
-            StateUpdated?.Invoke(_state);
+            StateUpdated?.Invoke(_state.Clone());
         }
         else if (data[0] == ReportIdCmd && data.Length >= 10 && data[1] == 0x09)
         {
             _state.FirmwareVersion = $"v{data[2]}.{data[3]}.{data[4]}";
             Log($"[RX 0x0F] FirmwareVersion = {_state.FirmwareVersion}");
-            StateUpdated?.Invoke(_state);
+            StateUpdated?.Invoke(_state.Clone());
         }
     }
 

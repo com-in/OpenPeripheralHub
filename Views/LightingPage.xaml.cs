@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 using OpenPeripheralHub.Models;
 
@@ -13,27 +14,83 @@ public sealed partial class LightingPage : Page
     public LightingPage()
     {
         InitializeComponent();
-        Loaded += (_, _) => LoadData();
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
     }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        App.DeviceManager.ActiveDeviceChanged += OnContextChanged;
+        App.DeviceManager.ActiveProfileChanged += OnContextChanged;
+        LoadData();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        App.DeviceManager.ActiveDeviceChanged -= OnContextChanged;
+        App.DeviceManager.ActiveProfileChanged -= OnContextChanged;
+    }
+
+    private void OnContextChanged() => DispatcherQueue.TryEnqueue(LoadData);
 
     private void LoadData()
     {
         _loading = true;
         var l = App.DeviceManager.ActiveProfile.Lighting;
-        LightEnableToggle.IsOn = l.Enabled;
+        bool effectiveEnabled = l.Enabled && l.Mode != LightEffectMode.Disabled;
+        LightEnableToggle.IsOn = effectiveEnabled;
         LightModeCombo.SelectedIndex = (int)l.Mode;
         BrightnessSlider.Value = l.Brightness;
         SpeedSlider.Value = l.Speed;
-        RgbColorPicker.Color = Color.FromArgb(255, l.ColorR, l.ColorG, l.ColorB);
+        var color = Color.FromArgb(255, l.ColorR, l.ColorG, l.ColorB);
+        RgbColorPicker.Color = color;
+        UpdateColorPreview(color);
+        UpdateLightControlsState(effectiveEnabled);
 
         var scr = App.DeviceManager.ActiveProfile.Screen;
         ScreenBriSlider.Value = scr.Brightness;
         ScreenTimeoutBox.Value = scr.ScreenTimeoutSeconds;
+
+        var dev = App.DeviceManager.ActiveDevice;
+        if (dev == null)
+        {
+            RgbCapabilityInfoBar.Title = "未连接手柄";
+            RgbCapabilityInfoBar.Message = "当前编辑的灯效参数将保存在本地方案中，连接支持 RGB 的 HID 手柄后可一键写入。";
+            RgbCapabilityInfoBar.IsOpen = true;
+            ScreenCard.Visibility = Visibility.Visible;
+        }
+        else if (!dev.SupportsHardwareConfig || !dev.Descriptor.HasRgb)
+        {
+            RgbCapabilityInfoBar.Title = "当前设备通道不支持硬件 RGB 控制";
+            RgbCapabilityInfoBar.Message = $"{dev.Descriptor.DisplayName} ({dev.Descriptor.Protocol}) 未暴露厂商 HID 灯光配置接口，更改将保存在本地方案中。";
+            RgbCapabilityInfoBar.IsOpen = true;
+            ScreenCard.Visibility = dev.Descriptor.HasScreen ? Visibility.Visible : Visibility.Collapsed;
+        }
+        else
+        {
+            RgbCapabilityInfoBar.IsOpen = false;
+            ScreenCard.Visibility = dev.Descriptor.HasScreen ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         _loading = false;
+    }
+
+    private void UpdateColorPreview(Color c)
+    {
+        ColorPreviewSwatch.Background = new SolidColorBrush(c);
+        ColorHexText.Text = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+    }
+
+    private void UpdateLightControlsState(bool enabled)
+    {
+        RgbColorPicker.IsEnabled = enabled;
+        BrightnessSlider.IsEnabled = enabled;
+        SpeedSlider.IsEnabled = enabled;
     }
 
     private void RgbColorPicker_ColorChanged(ColorPicker sender, ColorChangedEventArgs args)
     {
+        UpdateColorPreview(args.NewColor);
         if (_loading) return;
         var l = App.DeviceManager.ActiveProfile.Lighting;
         l.ColorR = args.NewColor.R;
@@ -44,13 +101,28 @@ public sealed partial class LightingPage : Page
     private void LightOption_Changed(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        App.DeviceManager.ActiveProfile.Lighting.Enabled = LightEnableToggle.IsOn;
+        _loading = true;
+        var l = App.DeviceManager.ActiveProfile.Lighting;
+        l.Enabled = LightEnableToggle.IsOn;
+        if (l.Enabled && l.Mode == LightEffectMode.Disabled)
+        {
+            l.Mode = LightEffectMode.SingleColor;
+            LightModeCombo.SelectedIndex = (int)l.Mode;
+        }
+        UpdateLightControlsState(l.Enabled);
+        _loading = false;
     }
 
     private void LightModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading || LightModeCombo.SelectedIndex < 0) return;
-        App.DeviceManager.ActiveProfile.Lighting.Mode = (LightEffectMode)LightModeCombo.SelectedIndex;
+        _loading = true;
+        var l = App.DeviceManager.ActiveProfile.Lighting;
+        l.Mode = (LightEffectMode)LightModeCombo.SelectedIndex;
+        l.Enabled = l.Mode != LightEffectMode.Disabled;
+        LightEnableToggle.IsOn = l.Enabled;
+        UpdateLightControlsState(l.Enabled);
+        _loading = false;
     }
 
     private void LightSlider_Changed(object sender, RangeBaseValueChangedEventArgs e)
@@ -74,10 +146,20 @@ public sealed partial class LightingPage : Page
 
     private async void ApplyLighting_Click(object sender, RoutedEventArgs e)
     {
-        if (App.DeviceManager.ActiveDevice != null)
+        await App.DeviceManager.SaveLocalProfilesAsync();
+        var dev = App.DeviceManager.ActiveDevice;
+        if (dev != null && dev.SupportsHardwareConfig && dev.Descriptor.HasRgb)
         {
-            await App.DeviceManager.ActiveDevice.ApplyLightingAsync(App.DeviceManager.ActiveProfile);
-            App.MainWindowInstance?.ShowToast("灯效已更新", "RGB 模式、色彩与亮度已同步至手柄。", InfoBarSeverity.Success);
+            await dev.ApplyLightingAsync(App.DeviceManager.ActiveProfile);
+            App.MainWindowInstance?.ShowToast("灯效已更新", $"RGB 模式与色彩 ({ColorHexText.Text}) 已同步至 {dev.Descriptor.DisplayName}。", InfoBarSeverity.Success);
+        }
+        else if (dev != null)
+        {
+            App.MainWindowInstance?.ShowToast("灯效设置已保存", $"已保存至本地方案（{dev.Descriptor.DisplayName} 当前通道不支持硬件 RGB 写入）。", InfoBarSeverity.Informational);
+        }
+        else
+        {
+            App.MainWindowInstance?.ShowToast("灯效设置已保存", "当前未连接手柄，设置已保存至本地方案。", InfoBarSeverity.Warning);
         }
     }
 }

@@ -86,10 +86,20 @@ public sealed partial class MappingPage : Page
 
     private async void ApplyMapping_Click(object sender, RoutedEventArgs e)
     {
-        if (App.DeviceManager.ActiveDevice != null)
+        await App.DeviceManager.SaveLocalProfilesAsync();
+        var dev = App.DeviceManager.ActiveDevice;
+        if (dev != null && dev.SupportsHardwareConfig)
         {
-            await App.DeviceManager.ActiveDevice.ApplyKeyMappingsAsync(App.DeviceManager.ActiveProfile);
+            await dev.ApplyKeyMappingsAsync(App.DeviceManager.ActiveProfile);
             App.MainWindowInstance?.ShowToast("按键映射已下发", "所有键位与十字键设置已同步至设备。", InfoBarSeverity.Success);
+        }
+        else if (dev != null)
+        {
+            App.MainWindowInstance?.ShowToast("按键映射已保存", $"已保存至本地方案（{dev.Descriptor.DisplayName} 当前通道不支持板载映射写入）。", InfoBarSeverity.Informational);
+        }
+        else
+        {
+            App.MainWindowInstance?.ShowToast("按键映射已保存", "当前未连接手柄，设置已保存至本地方案。", InfoBarSeverity.Warning);
         }
     }
 }

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="OpenPeripheralHub.Views.AddPeripheralDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="添加外设"
+    CloseButtonText="关闭"
+    DefaultButton="Close">
+
+    <Grid Width="540" MinHeight="420">
+        <Pivot x:Name="AddModePivot">
+
+            <!-- Tab 1: Bluetooth Gamepad Pairing -->
+            <PivotItem Header="蓝牙手柄">
+                <StackPanel Spacing="12" Margin="0,12,0,0">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="ScanBtButton" Style="{StaticResource AccentButtonStyle}" CornerRadius="7" Content="扫描附近蓝牙" Click="ScanBtButton_Click" />
+                        <ProgressRing x:Name="BtScanRing" Grid.Column="1" Width="20" Height="20" IsActive="False" Visibility="Collapsed" VerticalAlignment="Center" />
+                        <CheckBox x:Name="GamepadOnlyCheck" Grid.Column="2" Content="仅显示手柄" IsChecked="True" VerticalAlignment="Center" Click="GamepadOnlyCheck_Click" />
+                        <Button Grid.Column="3" CornerRadius="7" Content="系统蓝牙设置" Click="OpenSystemBt_Click" />
+                    </Grid>
+
+                    <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="8" Padding="10,8">
+                        <TextBlock x:Name="BtStatusText" Text="将蓝牙手柄切入配对模式后点击“扫描附近蓝牙”，或直接接入已配对设备。"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap"
+                                   Style="{StaticResource CaptionTextBlockStyle}" />
+                    </Border>
+
+                    <TextBlock Text="已配对的蓝牙手柄" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <ScrollViewer MaxHeight="135">
+                        <StackPanel x:Name="PairedBtList" Spacing="6" />
+                    </ScrollViewer>
+
+                    <TextBlock Text="附近发现的蓝牙设备" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,4,0,0" />
+                    <ScrollViewer MaxHeight="160">
+                        <StackPanel x:Name="NearbyBtList" Spacing="6" />
+                    </ScrollViewer>
+                </StackPanel>
+            </PivotItem>
+
+            <!-- Tab 2: USB / Wireless / XInput Scan -->
+            <PivotItem Header="有线 / 无线">
+                <StackPanel Spacing="14" Margin="0,16,0,0">
+                    <TextBlock Text="自动识别以下连接方式的外设：" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock Text="• USB 有线 / 无线接收器：标准与厂商自定义 HID 配置接口 (0xFFF0 / 0xFF7A / 0xFFFF)&#x0a;• Windows 原生 XInput 1.4 手柄（最多 4 槽位）&#x0a;• 标准 USB / 蓝牙 HID 键盘与鼠标"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextWrapping="Wrap" />
+                    <Button x:Name="RescanWiredBtn" Style="{StaticResource AccentButtonStyle}" CornerRadius="7" Content="立即扫描所有接口" Click="RescanWiredBtn_Click" />
+                    <TextBlock x:Name="WiredScanStatusText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+            </PivotItem>
+
+        </Pivot>
+    </Grid>
+</ContentDialog>

@@ -64,14 +64,15 @@ public sealed class GsPc3HidProtocol : IGamepadProtocol
     private readonly GamepadLiveState _state = new();
     private byte _seq;
 
-    public GameSirDeviceDescriptor Descriptor { get; }
+    public DeviceDescriptor Descriptor { get; }
     public string DevicePath => _transport.Info.DevicePath;
     public bool IsConnected => _transport.IsOpen;
+    public bool SupportsHardwareConfig => true;
 
     public event Action<GamepadLiveState>? StateUpdated;
     public event Action<string>? PacketLogged;
 
-    public GsPc3HidProtocol(GameSirDeviceDescriptor descriptor, HidDeviceInfo hidInfo)
+    public GsPc3HidProtocol(DeviceDescriptor descriptor, HidDeviceInfo hidInfo)
     {
         Descriptor = descriptor;
         _transport = new Win32HidTransport(hidInfo);
@@ -146,6 +147,14 @@ public sealed class GsPc3HidProtocol : IGamepadProtocol
         await ApplyMotionAsync(profile);
         await ApplyReportRateAsync(profile.ReportRateHz);
         await SendCmdAsync(GsCmd.SetABXYRotationTest, new byte[] { (byte)(profile.SwitchLayoutABXY ? 1 : 0) });
+        await SendCmdAsync(GsCmd.SetGamepadParam, new byte[]
+        {
+            (byte)Math.Clamp(profile.SleepTimeMinutes, 0, 120),
+            (byte)(profile.SmartStartStop ? 1 : 0),
+            (byte)Math.Clamp(profile.Screen.Brightness, 10, 100),
+            (byte)(profile.Screen.ScreenTimeoutSeconds & 0xFF),
+            (byte)((profile.Screen.ScreenTimeoutSeconds >> 8) & 0xFF)
+        });
         await SendCmdAsync(GsCmd.SaveConfigPage);
     }
 
@@ -208,17 +217,30 @@ public sealed class GsPc3HidProtocol : IGamepadProtocol
 
     public async Task ApplyLightingAsync(GamepadProfile profile)
     {
+        byte en = (byte)(profile.Lighting.Enabled && profile.Lighting.Mode != LightEffectMode.Disabled ? 1 : 0);
+        byte mode = en == 0 ? (byte)0 : (byte)profile.Lighting.Mode;
         await SendCmdAsync(GsCmd.SetLightParam, new byte[]
         {
-            (byte)profile.Lighting.Mode,
+            mode,
             (byte)Math.Clamp(profile.Lighting.Brightness, 0, 100),
             (byte)Math.Clamp(profile.Lighting.Speed, 0, 100),
-            (byte)(profile.Lighting.Enabled ? 1 : 0)
+            en
         });
         await SendCmdAsync(GsCmd.SetLightColor, new byte[]
         {
             0, profile.Lighting.ColorR, profile.Lighting.ColorG, profile.Lighting.ColorB
         });
+        if (Descriptor.HasScreen)
+        {
+            await SendCmdAsync(GsCmd.SetGamepadParam, new byte[]
+            {
+                (byte)Math.Clamp(profile.SleepTimeMinutes, 0, 120),
+                (byte)(profile.SmartStartStop ? 1 : 0),
+                (byte)Math.Clamp(profile.Screen.Brightness, 10, 100),
+                (byte)(profile.Screen.ScreenTimeoutSeconds & 0xFF),
+                (byte)((profile.Screen.ScreenTimeoutSeconds >> 8) & 0xFF)
+            });
+        }
     }
 
     public async Task ApplyKeyMappingsAsync(GamepadProfile profile)
@@ -233,8 +255,9 @@ public sealed class GsPc3HidProtocol : IGamepadProtocol
         for (int i = 0; i < profile.KeyMappings.Count && (i * 3 + 2) < batch.Length; i++)
         {
             var m = profile.KeyMappings[i];
-            batch[i * 3 + 0] = (byte)i;
-            batch[i * 3 + 1] = (byte)(m.TargetType == "Disabled" ? 0xFF : i);
+            byte srcCode = HidKeyCodes.Resolve(m.SourceKey, (byte)i);
+            batch[i * 3 + 0] = srcCode;
+            batch[i * 3 + 1] = m.TargetType == "Disabled" ? (byte)0xFF : HidKeyCodes.Resolve(m.TargetKey, srcCode);
             batch[i * 3 + 2] = (byte)Math.Clamp(m.TurboHz, 0, 30);
         }
         await SendCmdAsync(GsCmd.SetKeyMapping, batch);
@@ -264,7 +287,7 @@ public sealed class GsPc3HidProtocol : IGamepadProtocol
         payload[1] = (byte)Math.Min(17, macro.Steps.Count);
         for (int i = 0; i < macro.Steps.Count && (2 + i * 3 + 2) < payload.Length; i++)
         {
-            payload[2 + i * 3 + 0] = (byte)i;
+            payload[2 + i * 3 + 0] = HidKeyCodes.Resolve(macro.Steps[i].KeyName, (byte)i);
             payload[2 + i * 3 + 1] = (byte)Math.Clamp(macro.Steps[i].PressDurationMs / 10, 1, 255);
             payload[2 + i * 3 + 2] = (byte)Math.Clamp(macro.Steps[i].DelayAfterMs / 10, 0, 255);
         }
@@ -305,17 +328,22 @@ public sealed class GsPc3HidProtocol : IGamepadProtocol
 
         byte cmd = raw[off + 2];
         byte len = raw[off + 3];
-        if (off + 4 + len > raw.Length) return;
+        if (off + 4 + len >= raw.Length) return;
+
+        byte sum = 0;
+        for (int i = off; i < off + 4 + len; i++)
+            sum = (byte)((sum + raw[i]) & 0xFF);
+        if (sum != raw[off + 4 + len]) return;
 
         if (cmd == (byte)GsCmd.GetVersion && len >= 3)
         {
             _state.FirmwareVersion = $"v{raw[off + 4]}.{raw[off + 5]}.{raw[off + 6]}";
-            StateUpdated?.Invoke(_state);
+            StateUpdated?.Invoke(_state.Clone());
         }
         else if (cmd == (byte)GsCmd.GetMacAddress && len >= 6)
         {
             _state.MacAddress = string.Join(":", raw[(off + 4)..(off + 10)].Select(b => b.ToString("X2")));
-            StateUpdated?.Invoke(_state);
+            StateUpdated?.Invoke(_state.Clone());
         }
         else if (cmd == (byte)GsCmd.SetGamepadStateReport && len >= 10)
         {
@@ -325,7 +353,7 @@ public sealed class GsPc3HidProtocol : IGamepadProtocol
             _state.RightStickY = Math.Clamp((raw[off + 7] - 128) / 128.0, -1.0, 1.0);
             _state.LeftTrigger = raw[off + 8] / 255.0;
             _state.RightTrigger = raw[off + 9] / 255.0;
-            StateUpdated?.Invoke(_state);
+            StateUpdated?.Invoke(_state.Clone());
         }
     }
 

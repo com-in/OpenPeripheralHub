@@ -26,4 +26,26 @@ public sealed class GamepadLiveState
 
     public bool IsMacroRecording { get; set; }
     public string MacroRecordKey { get; set; } = "";
+
+    public GamepadLiveState Clone() => new()
+    {
+        IsConnected = IsConnected,
+        BatteryLevel = BatteryLevel,
+        ChargeState = ChargeState,
+        ActiveProfileIndex = ActiveProfileIndex,
+        FirmwareVersion = FirmwareVersion,
+        MacAddress = MacAddress,
+        LeftStickX = LeftStickX,
+        LeftStickY = LeftStickY,
+        RightStickX = RightStickX,
+        RightStickY = RightStickY,
+        LeftTrigger = LeftTrigger,
+        RightTrigger = RightTrigger,
+        GyroX = GyroX,
+        GyroY = GyroY,
+        GyroZ = GyroZ,
+        PressedButtons = new HashSet<string>(PressedButtons),
+        IsMacroRecording = IsMacroRecording,
+        MacroRecordKey = MacroRecordKey
+    };
 }

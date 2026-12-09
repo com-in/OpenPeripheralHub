@@ -37,10 +37,20 @@ public sealed partial class MotorsPage : Page
 
     private async void ApplyMotors_Click(object sender, RoutedEventArgs e)
     {
-        if (App.DeviceManager.ActiveDevice != null)
+        await App.DeviceManager.SaveLocalProfilesAsync();
+        var dev = App.DeviceManager.ActiveDevice;
+        if (dev != null && dev.SupportsHardwareConfig)
         {
-            await App.DeviceManager.ActiveDevice.ApplyMotorsAsync(App.DeviceManager.ActiveProfile);
+            await dev.ApplyMotorsAsync(App.DeviceManager.ActiveProfile);
             App.MainWindowInstance?.ShowToast("马达强度已应用", "四通道震动强度配置已写入手柄。", InfoBarSeverity.Success);
+        }
+        else if (dev != null)
+        {
+            App.MainWindowInstance?.ShowToast("马达强度已保存", $"已保存至本地方案（{dev.Descriptor.DisplayName} 支持震动测试，当前通道不支持板载档位写入）。", InfoBarSeverity.Informational);
+        }
+        else
+        {
+            App.MainWindowInstance?.ShowToast("马达强度已保存", "当前未连接手柄，设置已保存至本地方案。", InfoBarSeverity.Warning);
         }
     }
 
@@ -48,17 +58,23 @@ public sealed partial class MotorsPage : Page
     {
         if (App.DeviceManager.ActiveDevice != null)
             await App.DeviceManager.ActiveDevice.TestVibrationAsync(200, 0, 500);
+        else
+            App.MainWindowInstance?.ShowToast("未连接手柄", "请先在主页连接手柄后再测试震动。", InfoBarSeverity.Warning);
     }
 
     private async void TestRight_Click(object sender, RoutedEventArgs e)
     {
         if (App.DeviceManager.ActiveDevice != null)
             await App.DeviceManager.ActiveDevice.TestVibrationAsync(0, 200, 500);
+        else
+            App.MainWindowInstance?.ShowToast("未连接手柄", "请先在主页连接手柄后再测试震动。", InfoBarSeverity.Warning);
     }
 
     private async void TestBoth_Click(object sender, RoutedEventArgs e)
     {
         if (App.DeviceManager.ActiveDevice != null)
             await App.DeviceManager.ActiveDevice.TestVibrationAsync(255, 255, 600);
+        else
+            App.MainWindowInstance?.ShowToast("未连接手柄", "请先在主页连接手柄后再测试震动。", InfoBarSeverity.Warning);
     }
 }

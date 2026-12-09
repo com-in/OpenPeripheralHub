@@ -5,8 +5,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:models="using:OpenPeripheralHub.Models">
 
-    <ScrollViewer Padding="24,16,24,24">
-        <StackPanel Spacing="16" MaxWidth="980" HorizontalAlignment="Left">
+    <ScrollViewer Padding="28,20,28,28">
+        <StackPanel Spacing="16" MaxWidth="1040" HorizontalAlignment="Stretch">
             <Grid>
                 <TextBlock Text="按键映射与十字键设置" Style="{StaticResource TitleTextBlockStyle}" />
                 <Button Content="应用按键映射" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Right" Click="ApplyMapping_Click" />
@@ -34,8 +34,8 @@
                                         <ColumnDefinition Width="95" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{x:Bind SourceKey}" FontWeight="SemiBold" />
-                                    <TextBlock Grid.Column="1" Text="{x:Bind TargetKey}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    <TextBlock Text="{x:Bind SourceKey, Mode=OneWay}" FontWeight="SemiBold" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind TargetKey, Mode=OneWay}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>

@@ -13,7 +13,7 @@ An open-source, vendor-DLL-free Windows 11 **WinUI 3 (.NET 8)** peripheral & gam
   - Left & right stick deadzone, anti-deadzone, raw square mode, and interactive Bezier curve editor.
   - Trigger deadzone, Hair Trigger mode, and trigger motor sync.
   - 4-channel motor vibration control & live test.
-  - RGB lighting effects, color picker, and N2S screen settings.
+  - RGB lighting effects, color picker, and built-in display settings.
   - 6-axis gyroscope / motion mapping.
   - Hardware macro recorder & 32-step editor.
   - Live stick/trigger/gyro tester, sensor calibration, pure C# DFU/UDisk flasher (MD5 + CRC32), and real-time packet trace console.

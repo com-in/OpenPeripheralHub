@@ -7,9 +7,10 @@ namespace OpenPeripheralHub.Protocols;
 
 public interface IGamepadProtocol : IAsyncDisposable
 {
-    GameSirDeviceDescriptor Descriptor { get; }
+    DeviceDescriptor Descriptor { get; }
     string DevicePath { get; }
     bool IsConnected { get; }
+    bool SupportsHardwareConfig { get; }
 
     event Action<GamepadLiveState>? StateUpdated;
     event Action<string>? PacketLogged;

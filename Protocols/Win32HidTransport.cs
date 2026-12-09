@@ -16,7 +16,10 @@ public sealed record HidDeviceInfo(
     ushort UsagePage,
     ushort Usage,
     ushort InputReportByteLength,
-    ushort OutputReportByteLength
+    ushort OutputReportByteLength,
+    string ProductName = "",
+    string ManufacturerName = "",
+    bool IsBluetooth = false
 );
 
 public sealed class Win32HidTransport : IDisposable
@@ -25,6 +28,7 @@ public sealed class Win32HidTransport : IDisposable
     private FileStream? _stream;
     private CancellationTokenSource? _readCts;
     private Task? _readLoopTask;
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
 
     public HidDeviceInfo Info { get; }
     public bool IsOpen => _handle is { IsInvalid: false, IsClosed: false };
@@ -51,12 +55,15 @@ public sealed class Win32HidTransport : IDisposable
 
         if (_handle.IsInvalid)
         {
+            int err = Marshal.GetLastWin32Error();
             _handle.Dispose();
             _handle = null;
+            TransportError?.Invoke(new IOException($"无法打开 HID 设备句柄 (Win32 Error {err})，可能被其他程序独占或权限不足。"));
             return false;
         }
 
-        _stream = new FileStream(_handle, FileAccess.ReadWrite, Math.Max(64, (int)Info.InputReportByteLength), isAsync: true);
+        int readBufLen = Info.InputReportByteLength > 0 ? Info.InputReportByteLength : 64;
+        _stream = new FileStream(_handle, FileAccess.ReadWrite, readBufLen, isAsync: true);
         _readCts = new CancellationTokenSource();
         _readLoopTask = Task.Run(() => ReadLoopAsync(_readCts.Token));
         return true;
@@ -65,9 +72,11 @@ public sealed class Win32HidTransport : IDisposable
     public async Task<bool> WriteReportAsync(byte[] data, CancellationToken ct = default)
     {
         if (_stream == null || !IsOpen) return false;
+        await _writeLock.WaitAsync(ct);
         try
         {
-            int targetLen = Math.Max(64, (int)Info.OutputReportByteLength);
+            if (_stream == null || !IsOpen) return false;
+            int targetLen = Info.OutputReportByteLength > 0 ? Info.OutputReportByteLength : Math.Max(64, data.Length);
             byte[] buffer = new byte[targetLen];
             Buffer.BlockCopy(data, 0, buffer, 0, Math.Min(data.Length, buffer.Length));
             await _stream.WriteAsync(buffer.AsMemory(0, buffer.Length), ct);
@@ -79,11 +88,15 @@ public sealed class Win32HidTransport : IDisposable
             TransportError?.Invoke(ex);
             return false;
         }
+        finally
+        {
+            _writeLock.Release();
+        }
     }
 
     private async Task ReadLoopAsync(CancellationToken ct)
     {
-        int readLen = Math.Max(64, (int)Info.InputReportByteLength);
+        int readLen = Info.InputReportByteLength > 0 ? Info.InputReportByteLength : 64;
         byte[] buffer = new byte[readLen];
         while (!ct.IsCancellationRequested && _stream != null && IsOpen)
         {
@@ -94,7 +107,7 @@ public sealed class Win32HidTransport : IDisposable
                 {
                     byte[] copy = new byte[n];
                     Buffer.BlockCopy(buffer, 0, copy, 0, n);
-                    ReportReceived?.Invoke(copy);
+                    try { ReportReceived?.Invoke(copy); } catch { }
                 }
             }
             catch (OperationCanceledException)
@@ -180,9 +193,15 @@ public sealed class Win32HidTransport : IDisposable
                         }
                     }
 
+                    string productName = ReadHidString(h, HidD_GetProductString);
+                    string manufacturerName = ReadHidString(h, HidD_GetManufacturerString);
+                    bool isBluetooth = path.Contains("BTHENUM", StringComparison.OrdinalIgnoreCase)
+                                       || path.Contains("BTHLE", StringComparison.OrdinalIgnoreCase);
+
                     results.Add(new HidDeviceInfo(
                         path, attrs.VendorID, attrs.ProductID, attrs.VersionNumber,
-                        usagePage, usage, inLen, outLen));
+                        usagePage, usage, inLen, outLen,
+                        productName, manufacturerName, isBluetooth));
                 }
                 finally
                 {
@@ -196,6 +215,22 @@ public sealed class Win32HidTransport : IDisposable
         }
 
         return results;
+    }
+
+    private static string ReadHidString(SafeFileHandle handle, Func<SafeFileHandle, byte[], int, bool> getter)
+    {
+        try
+        {
+            byte[] buf = new byte[256];
+            if (getter(handle, buf, buf.Length))
+            {
+                string s = System.Text.Encoding.Unicode.GetString(buf);
+                int nul = s.IndexOf('\0');
+                return (nul >= 0 ? s[..nul] : s).Trim();
+            }
+        }
+        catch { }
+        return string.Empty;
     }
 
     #region Win32 P/Invoke
@@ -254,6 +289,12 @@ public sealed class Win32HidTransport : IDisposable
 
     [DllImport("hid.dll", SetLastError = true)]
     private static extern bool HidD_GetAttributes(SafeFileHandle hidDeviceObject, ref HIDD_ATTRIBUTES attributes);
+
+    [DllImport("hid.dll", SetLastError = true)]
+    private static extern bool HidD_GetProductString(SafeFileHandle hidDeviceObject, byte[] buffer, int bufferLength);
+
+    [DllImport("hid.dll", SetLastError = true)]
+    private static extern bool HidD_GetManufacturerString(SafeFileHandle hidDeviceObject, byte[] buffer, int bufferLength);
 
     [DllImport("hid.dll", SetLastError = true)]
     private static extern bool HidD_GetPreparsedData(SafeFileHandle hidDeviceObject, out IntPtr preparsedData);

@@ -4,8 +4,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <ScrollViewer Padding="24,16,24,24">
-        <StackPanel Spacing="18" MaxWidth="900" HorizontalAlignment="Left">
+    <ScrollViewer Padding="28,20,28,28">
+        <StackPanel Spacing="18" MaxWidth="1040" HorizontalAlignment="Stretch">
             <Grid>
                 <TextBlock Text="六轴体感与陀螺仪映射" Style="{StaticResource TitleTextBlockStyle}" />
                 <Button Content="应用体感设置" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Right" Click="ApplyMotion_Click" />

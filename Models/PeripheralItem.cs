@@ -1,0 +1,56 @@
+using OpenPeripheralHub.Protocols;
+
+namespace OpenPeripheralHub.Models;
+
+public enum PeripheralCategory
+{
+    Gamepad,
+    Keyboard,
+    Mouse,
+    Other
+}
+
+public sealed class PeripheralItem
+{
+    public string Id { get; init; } = "";
+    public string Name { get; set; } = "";
+    public string Subtitle { get; set; } = "";
+    public PeripheralCategory Category { get; init; } = PeripheralCategory.Gamepad;
+    public ConnectionMode ConnectionMode { get; init; } = ConnectionMode.Wired;
+    public bool IsConnected { get; set; }
+    public bool IsActive { get; set; }
+    public bool IsBluetooth => ConnectionMode == ConnectionMode.Bluetooth;
+    public bool IsPairedBluetoothOnly { get; set; }
+    public int? BatteryPercent { get; set; }
+    public string AddressOrIds { get; init; } = "";
+    public string ProtocolBadge { get; init; } = "";
+    public string? BluetoothDeviceId { get; init; }
+    public IGamepadProtocol? GamepadProtocol { get; init; }
+
+    public string CategoryIconGlyph => Category switch
+    {
+        PeripheralCategory.Gamepad => "\uE7FC",
+        PeripheralCategory.Keyboard => "\uE765",
+        PeripheralCategory.Mouse => "\uE962",
+        _ => "\uE88E"
+    };
+
+    public string ConnectionBadge => ConnectionMode switch
+    {
+        ConnectionMode.Bluetooth => "蓝牙",
+        ConnectionMode.Wireless => "无线",
+        ConnectionMode.Wired => "USB 有线",
+        ConnectionMode.XInput => "XInput",
+        _ => "未知"
+    };
+
+    public string StatusText => IsActive
+        ? "当前配置中"
+        : IsConnected
+            ? "已连接"
+            : IsPairedBluetoothOnly
+                ? "已配对 · 未连接"
+                : "离线";
+
+    public string BatteryText => BatteryPercent.HasValue ? $"{BatteryPercent.Value}%" : "--";
+}

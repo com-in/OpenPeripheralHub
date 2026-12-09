@@ -14,9 +14,10 @@ public sealed class GenericXInputProtocol : IGamepadProtocol
     private Timer? _pollTimer;
     private bool _connected;
 
-    public GameSirDeviceDescriptor Descriptor { get; }
+    public DeviceDescriptor Descriptor { get; }
     public string DevicePath => $"xinput://slot/{_userIndex}";
     public bool IsConnected => _connected;
+    public bool SupportsHardwareConfig => false;
 
     public event Action<GamepadLiveState>? StateUpdated;
     public event Action<string>? PacketLogged;
@@ -50,7 +51,7 @@ public sealed class GenericXInputProtocol : IGamepadProtocol
         ReadBattery();
         _pollTimer = new Timer(PollState, null, 16, 16);
         Log($"[XInput] 已连接 Windows 原生 XInput 槽位 #{_userIndex + 1}");
-        StateUpdated?.Invoke(_state);
+        StateUpdated?.Invoke(_state.Clone());
         return Task.FromResult(true);
     }
 
@@ -60,7 +61,7 @@ public sealed class GenericXInputProtocol : IGamepadProtocol
         _pollTimer = null;
         _connected = false;
         _state.IsConnected = false;
-        StateUpdated?.Invoke(_state);
+        StateUpdated?.Invoke(_state.Clone());
         return Task.CompletedTask;
     }
 
@@ -110,7 +111,7 @@ public sealed class GenericXInputProtocol : IGamepadProtocol
         if ((b & 0x4000) != 0) _state.PressedButtons.Add("X");
         if ((b & 0x8000) != 0) _state.PressedButtons.Add("Y");
 
-        StateUpdated?.Invoke(_state);
+        StateUpdated?.Invoke(_state.Clone());
     }
 
     public async Task TestVibrationAsync(byte leftMotor, byte rightMotor, int durationMs = 600)

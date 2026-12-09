@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace OpenPeripheralHub.Models;
 
@@ -149,21 +150,27 @@ public sealed class ScreenSettings
     public string ThemeName { get; set; } = "Default";
 }
 
-public sealed class KeyMappingItem
+public sealed class KeyMappingItem : ObservableObject
 {
-    public string SourceKey { get; set; }
-    public string TargetKey { get; set; }
-    public string TargetType { get; set; }
-    public int TurboHz { get; set; }
-    public bool ToggleOnPress { get; set; }
+    private string _sourceKey;
+    private string _targetKey;
+    private string _targetType;
+    private int _turboHz;
+    private bool _toggleOnPress;
+
+    public string SourceKey { get => _sourceKey; set => SetProperty(ref _sourceKey, value); }
+    public string TargetKey { get => _targetKey; set => SetProperty(ref _targetKey, value); }
+    public string TargetType { get => _targetType; set => SetProperty(ref _targetType, value); }
+    public int TurboHz { get => _turboHz; set => SetProperty(ref _turboHz, value); }
+    public bool ToggleOnPress { get => _toggleOnPress; set => SetProperty(ref _toggleOnPress, value); }
 
     public KeyMappingItem(string sourceKey, string targetKey, string targetType, int turboHz = 0, bool toggleOnPress = false)
     {
-        SourceKey = sourceKey;
-        TargetKey = targetKey;
-        TargetType = targetType;
-        TurboHz = turboHz;
-        ToggleOnPress = toggleOnPress;
+        _sourceKey = sourceKey;
+        _targetKey = targetKey;
+        _targetType = targetType;
+        _turboHz = turboHz;
+        _toggleOnPress = toggleOnPress;
     }
 }
 

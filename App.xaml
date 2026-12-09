@@ -8,6 +8,59 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
+
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <LinearGradientBrush x:Key="HeroBannerBrush" StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#240078D4" Offset="0.0" />
+                        <GradientStop Color="#1600B7C3" Offset="0.6" />
+                        <GradientStop Color="#0DFFFFFF" Offset="1.0" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="HeroBannerBorderBrush" Color="#330078D4" />
+                    <SolidColorBrush x:Key="StatusSuccessBgBrush" Color="#28107C10" />
+                    <SolidColorBrush x:Key="StatusSuccessFgBrush" Color="#FF54D169" />
+                    <SolidColorBrush x:Key="StatusWarnBgBrush" Color="#289D5D00" />
+                    <SolidColorBrush x:Key="StatusWarnFgBrush" Color="#FFFCE100" />
+                    <SolidColorBrush x:Key="BluetoothTintBgBrush" Color="#2A0078D4" />
+                    <SolidColorBrush x:Key="BluetoothTintFgBrush" Color="#FF60CDFF" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <LinearGradientBrush x:Key="HeroBannerBrush" StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#1A0078D4" Offset="0.0" />
+                        <GradientStop Color="#1200B7C3" Offset="0.6" />
+                        <GradientStop Color="#CCFFFFFF" Offset="1.0" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="HeroBannerBorderBrush" Color="#280078D4" />
+                    <SolidColorBrush x:Key="StatusSuccessBgBrush" Color="#1F107C10" />
+                    <SolidColorBrush x:Key="StatusSuccessFgBrush" Color="#FF0F7B0F" />
+                    <SolidColorBrush x:Key="StatusWarnBgBrush" Color="#1F9D5D00" />
+                    <SolidColorBrush x:Key="StatusWarnFgBrush" Color="#FF9D5D00" />
+                    <SolidColorBrush x:Key="BluetoothTintBgBrush" Color="#1E0078D4" />
+                    <SolidColorBrush x:Key="BluetoothTintFgBrush" Color="#FF005FB8" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <Style x:Key="SurfaceCardStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="Padding" Value="20" />
+            </Style>
+
+            <Style x:Key="StatTileStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="Padding" Value="16,14" />
+            </Style>
+
+            <Style x:Key="FilterPillStyle" TargetType="ToggleButton">
+                <Setter Property="CornerRadius" Value="16" />
+                <Setter Property="Padding" Value="14,6" />
+                <Setter Property="FontSize" Value="13" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

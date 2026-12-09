@@ -5,8 +5,8 @@ namespace OpenPeripheralHub;
 
 public partial class App : Application
 {
-    public static DeviceManagerService DeviceManager { get; } = new();
     public static ProfileStorageService ProfileStorage { get; } = new();
+    public static DeviceManagerService DeviceManager { get; } = new();
     public static MainWindow? MainWindowInstance { get; private set; }
 
     public App()

@@ -14,6 +14,7 @@ public sealed class ProfileStorageService
     };
 
     public string ProfilesDirectory { get; }
+    private string DefaultStorePath => Path.Combine(ProfilesDirectory, "profiles_store.json");
 
     public ProfileStorageService()
     {
@@ -22,6 +23,30 @@ public sealed class ProfileStorageService
             "OpenPeripheralHub",
             "Profiles");
         Directory.CreateDirectory(ProfilesDirectory);
+    }
+
+    public System.Collections.Generic.List<GamepadProfile>? LoadAllProfiles()
+    {
+        try
+        {
+            if (!File.Exists(DefaultStorePath)) return null;
+            string json = File.ReadAllText(DefaultStorePath);
+            return JsonSerializer.Deserialize<System.Collections.Generic.List<GamepadProfile>>(json, JsonOptions);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public async Task SaveAllProfilesAsync(System.Collections.Generic.IEnumerable<GamepadProfile> profiles)
+    {
+        try
+        {
+            string json = JsonSerializer.Serialize(profiles, JsonOptions);
+            await File.WriteAllTextAsync(DefaultStorePath, json);
+        }
+        catch { }
     }
 
     public async Task<string> ExportProfileAsync(GamepadProfile profile, string? customPath = null)

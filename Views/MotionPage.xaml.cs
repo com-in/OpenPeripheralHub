@@ -54,10 +54,20 @@ public sealed partial class MotionPage : Page
     private async void ApplyMotion_Click(object sender, RoutedEventArgs e)
     {
         SaveToModel();
-        if (App.DeviceManager.ActiveDevice != null)
+        await App.DeviceManager.SaveLocalProfilesAsync();
+        var dev = App.DeviceManager.ActiveDevice;
+        if (dev != null && dev.SupportsHardwareConfig)
         {
-            await App.DeviceManager.ActiveDevice.ApplyMotionAsync(App.DeviceManager.ActiveProfile);
+            await dev.ApplyMotionAsync(App.DeviceManager.ActiveProfile);
             App.MainWindowInstance?.ShowToast("体感设置已应用", "六轴陀螺仪映射与灵敏度已同步。", InfoBarSeverity.Success);
+        }
+        else if (dev != null)
+        {
+            App.MainWindowInstance?.ShowToast("体感设置已保存", $"已保存至本地方案（{dev.Descriptor.DisplayName} 当前通道不支持板载体感写入）。", InfoBarSeverity.Informational);
+        }
+        else
+        {
+            App.MainWindowInstance?.ShowToast("体感设置已保存", "当前未连接手柄，设置已保存至本地方案。", InfoBarSeverity.Warning);
         }
     }
 }

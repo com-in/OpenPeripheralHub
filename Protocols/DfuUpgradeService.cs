@@ -48,21 +48,9 @@ public sealed class DfuUpgradeService
 
         var drivesBefore = SnapshotRemovableDrives();
 
-        ProgressChanged?.Invoke(15, $"通过纯 C# HID 通道通知 [{protocol.Descriptor.ModelCode}] 进入 Bootloader / UDisk 模式...");
+        ProgressChanged?.Invoke(15, $"通过纯 C# HID 通道通知 [{protocol.Descriptor.DisplayName}] 进入 Bootloader / UDisk 模式...");
         await protocol.EnterDfuModeAsync();
         await Task.Delay(500, ct);
-
-        if (protocol.Descriptor.Protocol == Models.ProtocolFamily.VirtualDemo)
-        {
-            for (int p = 25; p <= 95; p += 14)
-            {
-                ct.ThrowIfCancellationRequested();
-                ProgressChanged?.Invoke(p, $"[离线演示] 正在写入固件分片 ({p}%)...");
-                await Task.Delay(250, ct);
-            }
-            ProgressChanged?.Invoke(100, "固件升级完成（离线演示模式）。");
-            return true;
-        }
 
         ProgressChanged?.Invoke(35, "正在等待 Bootloader UDisk 卷挂载 (最多 8 秒)...");
         DriveInfo? udisk = await WaitForNewRemovableDriveAsync(drivesBefore, TimeSpan.FromSeconds(8), ct);

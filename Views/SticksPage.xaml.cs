@@ -128,10 +128,20 @@ public sealed partial class SticksPage : Page
     private async void ApplySticks_Click(object sender, RoutedEventArgs e)
     {
         SaveToModel();
-        if (App.DeviceManager.ActiveDevice != null)
+        await App.DeviceManager.SaveLocalProfilesAsync();
+        var dev = App.DeviceManager.ActiveDevice;
+        if (dev != null && dev.SupportsHardwareConfig)
         {
-            await App.DeviceManager.ActiveDevice.ApplySticksAsync(App.DeviceManager.ActiveProfile);
+            await dev.ApplySticksAsync(App.DeviceManager.ActiveProfile);
             App.MainWindowInstance?.ShowToast("摇杆参数已应用", "左右摇杆死区与自定义曲线已同步至设备。", InfoBarSeverity.Success);
+        }
+        else if (dev != null)
+        {
+            App.MainWindowInstance?.ShowToast("摇杆参数已保存", $"已保存至本地方案（{dev.Descriptor.DisplayName} 当前通道不支持板载曲线写入）。", InfoBarSeverity.Informational);
+        }
+        else
+        {
+            App.MainWindowInstance?.ShowToast("摇杆参数已保存", "当前未连接手柄，设置已保存至本地方案。", InfoBarSeverity.Warning);
         }
     }
 }

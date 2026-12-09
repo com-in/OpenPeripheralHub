@@ -54,14 +54,15 @@ public sealed class C3HidProtocol : IGamepadProtocol
     private readonly GamepadLiveState _state = new();
     private Timer? _heartbeatTimer;
 
-    public GameSirDeviceDescriptor Descriptor { get; }
+    public DeviceDescriptor Descriptor { get; }
     public string DevicePath => _transport.Info.DevicePath;
     public bool IsConnected => _transport.IsOpen;
+    public bool SupportsHardwareConfig => true;
 
     public event Action<GamepadLiveState>? StateUpdated;
     public event Action<string>? PacketLogged;
 
-    public C3HidProtocol(GameSirDeviceDescriptor descriptor, HidDeviceInfo hidInfo)
+    public C3HidProtocol(DeviceDescriptor descriptor, HidDeviceInfo hidInfo)
     {
         Descriptor = descriptor;
         _transport = new Win32HidTransport(hidInfo);
@@ -100,8 +101,9 @@ public sealed class C3HidProtocol : IGamepadProtocol
         await SendFrameAsync(C3Command.ReportRate, C3Action.Query);
         await SendFrameAsync(C3Command.RawReport, C3Action.Write, new byte[] { 1 });
 
+        _heartbeatTimer?.Dispose();
         _heartbeatTimer = new Timer(_ => _ = SendHeartbeatAsync(false), null, 1500, 1500);
-        StateUpdated?.Invoke(_state);
+        StateUpdated?.Invoke(_state.Clone());
         return true;
     }
 
@@ -198,23 +200,31 @@ public sealed class C3HidProtocol : IGamepadProtocol
         }
     }
 
-    public Task ApplyLightingAsync(GamepadProfile profile) =>
-        SendFrameAsync(C3Command.Light, C3Action.Write, new byte[]
+    public Task ApplyLightingAsync(GamepadProfile profile)
+    {
+        byte mode = profile.Lighting.Enabled ? (byte)profile.Lighting.Mode : (byte)0;
+        return SendFrameAsync(C3Command.Light, C3Action.Write, new byte[]
         {
-            (byte)(profile.Lighting.Enabled ? (byte)profile.Lighting.Mode : 0),
+            mode,
             (byte)Math.Clamp(profile.Lighting.Brightness, 0, 100),
             (byte)Math.Clamp(profile.Lighting.Speed, 0, 100),
             profile.Lighting.ColorR, profile.Lighting.ColorG, profile.Lighting.ColorB
         });
+    }
 
     public async Task ApplyKeyMappingsAsync(GamepadProfile profile)
     {
+        await SendFrameAsync(C3Command.DpadDiagonalLock, C3Action.Write, new byte[] { (byte)(profile.DpadDiagonalLock ? 1 : 0) });
+        await SendFrameAsync(C3Command.DpadStickSwap, C3Action.Write, new byte[] { (byte)(profile.SwapDpadToLeftStick ? 1 : 0) });
+
         for (int i = 0; i < profile.KeyMappings.Count && i < 24; i++)
         {
             var m = profile.KeyMappings[i];
+            byte srcCode = HidKeyCodes.Resolve(m.SourceKey, (byte)i);
+            byte dstCode = m.TargetType == "Disabled" ? (byte)0xFF : HidKeyCodes.Resolve(m.TargetKey, srcCode);
             await SendFrameAsync(C3Command.KeyMapping, C3Action.Write, new byte[]
             {
-                (byte)i, (byte)(m.TargetType == "Disabled" ? 0xFF : i), (byte)m.TurboHz, (byte)(m.ToggleOnPress ? 1 : 0)
+                srcCode, dstCode, (byte)Math.Clamp(m.TurboHz, 0, 30), (byte)(m.ToggleOnPress ? 1 : 0)
             });
         }
     }
@@ -243,7 +253,7 @@ public sealed class C3HidProtocol : IGamepadProtocol
         payload[1] = (byte)Math.Min(18, macro.Steps.Count);
         for (int i = 0; i < macro.Steps.Count && (2 + i * 3 + 2) < payload.Length; i++)
         {
-            payload[2 + i * 3 + 0] = (byte)i;
+            payload[2 + i * 3 + 0] = HidKeyCodes.Resolve(macro.Steps[i].KeyName, (byte)i);
             payload[2 + i * 3 + 1] = (byte)Math.Clamp(macro.Steps[i].PressDurationMs / 10, 1, 255);
             payload[2 + i * 3 + 2] = (byte)Math.Clamp(macro.Steps[i].DelayAfterMs / 10, 0, 255);
         }
@@ -288,12 +298,12 @@ public sealed class C3HidProtocol : IGamepadProtocol
             _state.RightStickY = Math.Clamp((raw[offset + 8] - 128) / 128.0, -1.0, 1.0);
             _state.LeftTrigger = raw[offset + 9] / 255.0;
             _state.RightTrigger = raw[offset + 10] / 255.0;
-            StateUpdated?.Invoke(_state);
+            StateUpdated?.Invoke(_state.Clone());
         }
         else if (cmd == (byte)C3Command.BaseInfo && len >= 8)
         {
             _state.FirmwareVersion = $"v{raw[offset + 3]}.{raw[offset + 4]}.{raw[offset + 5]}";
-            StateUpdated?.Invoke(_state);
+            StateUpdated?.Invoke(_state.Clone());
         }
     }
 
