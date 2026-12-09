@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="OpenPeripheralHub.Views.MappingPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="using:OpenPeripheralHub.Models">
+
+    <ScrollViewer Padding="24,16,24,24">
+        <StackPanel Spacing="16" MaxWidth="980" HorizontalAlignment="Left">
+            <Grid>
+                <TextBlock Text="按键映射与十字键设置" Style="{StaticResource TitleTextBlockStyle}" />
+                <Button Content="应用按键映射" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Right" Click="ApplyMapping_Click" />
+            </Grid>
+
+            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
+                <StackPanel Orientation="Horizontal" Spacing="32">
+                    <ToggleSwitch x:Name="DpadLockToggle" Header="十字键斜向锁 (4向模式)" Toggled="DpadOption_Toggled" />
+                    <ToggleSwitch x:Name="SwapDpadToggle" Header="十字键与左摇杆互换" Toggled="DpadOption_Toggled" />
+                </StackPanel>
+            </Border>
+
+            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="260" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <ListView x:Name="KeyListView" Grid.Column="0" Height="420" SelectionChanged="KeyListView_SelectionChanged">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="models:KeyMappingItem">
+                                <Grid Padding="6,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="95" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{x:Bind SourceKey}" FontWeight="SemiBold" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind TargetKey}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+
+                    <StackPanel Grid.Column="1" Spacing="14" Padding="8,0">
+                        <TextBlock x:Name="SelectedKeyHeader" Text="选择左侧按键进行编辑" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <ComboBox x:Name="TargetTypeCombo" Header="映射类型" Width="260" SelectionChanged="TargetTypeCombo_SelectionChanged">
+                            <ComboBoxItem Content="Gamepad" />
+                            <ComboBoxItem Content="Keyboard" />
+                            <ComboBoxItem Content="Mouse" />
+                            <ComboBoxItem Content="Macro" />
+                            <ComboBoxItem Content="Shift" />
+                            <ComboBoxItem Content="Disabled" />
+                        </ComboBox>
+                        <TextBox x:Name="TargetKeyBox" Header="目标键值 (例如 A, LB, Space, LeftClick, Macro1)" Width="260" HorizontalAlignment="Left" TextChanged="TargetKeyBox_TextChanged" />
+                        <Slider x:Name="TurboSlider" Header="连发频率 Turbo (Hz, 0=关闭)" Minimum="0" Maximum="25" StepFrequency="5" Width="260" HorizontalAlignment="Left" ValueChanged="TurboSlider_ValueChanged" />
+                        <ToggleSwitch x:Name="TogglePressSwitch" Header="按下切换锁定 (Toggle On Press)" Toggled="TogglePressSwitch_Toggled" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

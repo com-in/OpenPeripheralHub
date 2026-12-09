@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="OpenPeripheralHub.Views.MotionPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer Padding="24,16,24,24">
+        <StackPanel Spacing="18" MaxWidth="900" HorizontalAlignment="Left">
+            <Grid>
+                <TextBlock Text="六轴体感与陀螺仪映射" Style="{StaticResource TitleTextBlockStyle}" />
+                <Button Content="应用体感设置" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Right" Click="ApplyMotion_Click" />
+            </Grid>
+
+            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="20">
+                <StackPanel Spacing="14">
+                    <ComboBox x:Name="TargetCombo" Header="体感映射目标" Width="300" SelectionChanged="Combo_Changed">
+                        <ComboBoxItem Content="关闭 (Disabled)" />
+                        <ComboBoxItem Content="映射为左摇杆 (Left Stick)" />
+                        <ComboBoxItem Content="映射为右摇杆 (Right Stick — FPS 辅助瞄准)" />
+                        <ComboBoxItem Content="映射为鼠标移动 (Mouse)" />
+                    </ComboBox>
+                    <ComboBox x:Name="ActivationCombo" Header="体感激活按键" Width="300" SelectionChanged="Combo_Changed">
+                        <ComboBoxItem Content="Always" />
+                        <ComboBoxItem Content="LT" />
+                        <ComboBoxItem Content="LB" />
+                        <ComboBoxItem Content="M1 (L4)" />
+                        <ComboBoxItem Content="M2 (R4)" />
+                    </ComboBox>
+                    <Slider x:Name="SensSlider" Header="体感灵敏度 (1 - 100)" Minimum="1" Maximum="100" ValueChanged="Slider_Changed" />
+                    <Slider x:Name="DeadzoneSlider" Header="微抖动死区 (0 - 30)" Minimum="0" Maximum="30" ValueChanged="Slider_Changed" />
+                    <StackPanel Orientation="Horizontal" Spacing="28">
+                        <ToggleSwitch x:Name="InvertXToggle" Header="水平轴反转 (Invert X)" Toggled="Toggle_Changed" />
+                        <ToggleSwitch x:Name="InvertYToggle" Header="垂直轴反转 (Invert Y)" Toggled="Toggle_Changed" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

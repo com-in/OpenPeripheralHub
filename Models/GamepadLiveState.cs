@@ -1,0 +1,29 @@
+using System.Collections.Generic;
+
+namespace OpenPeripheralHub.Models;
+
+public sealed class GamepadLiveState
+{
+    public bool IsConnected { get; set; }
+    public int BatteryLevel { get; set; } = 85;
+    public int ChargeState { get; set; } = 0;
+    public int ActiveProfileIndex { get; set; } = 0;
+    public string FirmwareVersion { get; set; } = "v1.0.0";
+    public string MacAddress { get; set; } = "00:00:00:00:00:00";
+
+    public double LeftStickX { get; set; }
+    public double LeftStickY { get; set; }
+    public double RightStickX { get; set; }
+    public double RightStickY { get; set; }
+    public double LeftTrigger { get; set; }
+    public double RightTrigger { get; set; }
+
+    public double GyroX { get; set; }
+    public double GyroY { get; set; }
+    public double GyroZ { get; set; }
+
+    public HashSet<string> PressedButtons { get; set; } = new();
+
+    public bool IsMacroRecording { get; set; }
+    public string MacroRecordKey { get; set; } = "";
+}
