@@ -40,23 +40,38 @@ internal sealed class MchoseViaKeyboard(HidDeviceInfo endpoint)
         return rows.SelectMany((keys, row) => keys.Select((name, i) => new ViaKey(name, (byte)row, (byte)Columns[row][i]))).ToArray();
     }
 
-    public async Task<(int Layers, byte Brightness)> ReadSettingsAsync()
+    public async Task<(int Layers, ViaLighting Lighting)> ReadSettingsAsync()
     {
         using var session = new HidRequestSession(endpoint);
         int layers = await ReadLayersAsync(session);
-        byte brightness = (await SendAsync(session, 0x08, [3, 1]))[4];
-        return (layers, brightness);
+        return (layers, await ReadLightingAsync(session));
     }
 
-    public async Task SetBrightnessAsync(byte value)
+    public async Task SetLightingAsync(ViaLighting lighting)
     {
-        if (value > 200) throw new ArgumentOutOfRangeException(nameof(value));
+        if (lighting.Brightness > 200 || lighting.Effect > 18)
+            throw new ArgumentOutOfRangeException(nameof(lighting));
         using var session = new HidRequestSession(endpoint);
         await ReadLayersAsync(session);
-        await SendAsync(session, 0x07, [3, 1, value]);
+        var current = await ReadLightingAsync(session);
+        if (current == lighting) return;
+        if (lighting.Effect != current.Effect) await SendAsync(session, 0x07, [3, 2, lighting.Effect]);
+        if (lighting.Brightness != current.Brightness) await SendAsync(session, 0x07, [3, 1, lighting.Brightness]);
+        if (lighting.Speed != current.Speed) await SendAsync(session, 0x07, [3, 3, lighting.Speed]);
+        if (lighting.Hue != current.Hue || lighting.Saturation != current.Saturation)
+            await SendAsync(session, 0x07, [3, 4, lighting.Hue, lighting.Saturation]);
+        if (await ReadLightingAsync(session) != lighting) throw new IOException("键盘灯效回读不一致。");
         await SendAsync(session, 0x09, [3]);
-        if ((await SendAsync(session, 0x08, [3, 1]))[4] != value)
-            throw new IOException("键盘亮度回读不一致。");
+    }
+
+    private static async Task<ViaLighting> ReadLightingAsync(HidRequestSession session)
+    {
+        byte brightness = (await SendAsync(session, 0x08, [3, 1]))[4];
+        byte effect = (await SendAsync(session, 0x08, [3, 2]))[4];
+        byte speed = (await SendAsync(session, 0x08, [3, 3]))[4];
+        byte[] color = await SendAsync(session, 0x08, [3, 4]);
+        if (brightness > 200 || effect > 18) throw new IOException("键盘返回了未知的灯效设置。");
+        return new ViaLighting(brightness, effect, speed, color[4], color[5]);
     }
 
     public async Task<ushort> ReadKeyAsync(ViaKey key, int layer)
@@ -108,3 +123,4 @@ internal sealed class MchoseViaKeyboard(HidDeviceInfo endpoint)
 }
 
 internal sealed record ViaKey(string Name, byte Row, byte Column);
+internal sealed record ViaLighting(byte Brightness, byte Effect, byte Speed, byte Hue, byte Saturation);

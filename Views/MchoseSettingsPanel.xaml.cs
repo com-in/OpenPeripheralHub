@@ -18,6 +18,12 @@ public sealed partial class MchoseSettingsPanel : UserControl
     public MchoseSettingsPanel()
     {
         InitializeComponent();
+        MousePolling.ItemsSource = MchoseMouseProtocol.PollingRates;
+        LightEffect.ItemsSource = new[]
+        {
+            "关闭", "常亮", "呼吸", "循环", "左右循环", "上下循环", "彩虹箭形", "由外向内", "双向扩散",
+            "风车", "螺旋", "双灯塔", "彩虹灯塔", "雨滴", "按键热图", "按键点亮", "按键渐隐", "按键扩散", "多点波纹"
+        };
         Loaded += (_, _) => ScheduleRead();
         Unloaded += (_, _) => Bind([]);
     }
@@ -65,7 +71,11 @@ public sealed partial class MchoseSettingsPanel : UserControl
             {
                 var settings = await keyboard.ReadSettingsAsync();
                 if (_keyboard != keyboard) return;
-                Brightness.Value = settings.Brightness;
+                Brightness.Value = settings.Lighting.Brightness;
+                LightEffect.SelectedIndex = settings.Lighting.Effect;
+                LightSpeed.Value = settings.Lighting.Speed;
+                LightHue.Value = settings.Lighting.Hue;
+                LightSaturation.Value = settings.Lighting.Saturation;
                 LayerCombo.ItemsSource = Enumerable.Range(0, settings.Layers).ToArray();
                 KeyCombo.ItemsSource = MchoseViaKeyboard.Keys;
                 LayerCombo.SelectedIndex = KeyCombo.SelectedIndex = 0;
@@ -78,6 +88,8 @@ public sealed partial class MchoseSettingsPanel : UserControl
     private void BindMouse(MchoseMouseSettings settings)
     {
         _mouseSettings = settings;
+        MouseProfile.SelectedIndex = settings.Profile;
+        MousePolling.SelectedIndex = settings.PollingIndex < MchoseMouseProtocol.PollingRates.Count ? settings.PollingIndex : -1;
         DpiX.Value = settings.DpiX;
         DpiY.Value = settings.DpiY ?? double.NaN;
         DpiY.Visibility = settings.DpiY.HasValue ? Visibility.Visible : Visibility.Collapsed;
@@ -107,6 +119,28 @@ public sealed partial class MchoseSettingsPanel : UserControl
 
     private async void Reload_Click(object sender, RoutedEventArgs e) => await ReloadAsync();
 
+    private async void SelectMouseProfile_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mouse is not { } mouse || MouseProfile.SelectedIndex < 0) return;
+        int profile = MouseProfile.SelectedIndex;
+        await RunAsync(async () =>
+        {
+            var settings = await mouse.SelectProfileAsync(profile);
+            if (_mouse == mouse) BindMouse(settings);
+        });
+    }
+
+    private async void ApplyMousePolling_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mouse is not { } mouse || _mouseSettings is not { } current || MousePolling.SelectedIndex < 0) return;
+        int rate = MousePolling.SelectedIndex;
+        await RunAsync(async () =>
+        {
+            var settings = await mouse.SetPollingRateAsync(current, rate);
+            if (_mouse == mouse) BindMouse(settings);
+        });
+    }
+
     private async void ApplyDpi_Click(object sender, RoutedEventArgs e)
     {
         if (_mouse is not { } mouse || _mouseSettings is not { } settings) return;
@@ -121,14 +155,15 @@ public sealed partial class MchoseSettingsPanel : UserControl
         });
     }
 
-    private async void ApplyBrightness_Click(object sender, RoutedEventArgs e)
+    private async void ApplyLighting_Click(object sender, RoutedEventArgs e)
     {
-        if (_keyboard is not { } keyboard) return;
-        byte value = (byte)Brightness.Value;
+        if (_keyboard is not { } keyboard || LightEffect.SelectedIndex < 0) return;
+        var lighting = new ViaLighting((byte)Brightness.Value, (byte)LightEffect.SelectedIndex,
+            (byte)LightSpeed.Value, (byte)LightHue.Value, (byte)LightSaturation.Value);
         await RunAsync(async () =>
         {
-            await keyboard.SetBrightnessAsync(value);
-            if (_keyboard == keyboard) StatusText.Text = "亮度已保存并校验。";
+            await keyboard.SetLightingAsync(lighting);
+            if (_keyboard == keyboard) StatusText.Text = "背光已保存并校验。";
         });
     }
 

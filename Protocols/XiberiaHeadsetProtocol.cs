@@ -29,6 +29,7 @@ internal sealed class XiberiaHeadsetProtocol(HidDeviceInfo endpoint) : IAudioBoa
         if (state.MicMonitoring) flags.Add("监听");
         if (state.MicBoost) flags.Add("增益");
         if (state.MicDenoise) flags.Add("降噪");
+        flags.Add(state.PromptToneEnabled ? "提示音开启" : "提示音关闭");
         return new AudioBoardState(string.Join(" · ", flags), state.Preset);
     }
 
@@ -43,6 +44,20 @@ internal sealed class XiberiaHeadsetProtocol(HidDeviceInfo endpoint) : IAudioBoa
             throw new IOException("耳机 EQ 预设回读不一致。");
     }
 
+    public async Task SetVolumeAsync(int percent)
+    {
+        using var hid = new HidRequestSession(endpoint);
+        await ReadAsync(hid);
+        await SendAsync(hid, 1, EncodeVolumePayload(percent));
+    }
+
+    internal static byte[] EncodeVolumePayload(int percent)
+    {
+        if (percent is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(percent));
+        int level = (int)Math.Round(percent * 65535.0 / 100, MidpointRounding.AwayFromZero);
+        return [33, 1, 2, 1, 9, 1, 2, (byte)level, (byte)(level >> 8)];
+    }
+
     private static async Task<XiberiaHeadsetSettings> ReadAsync(HidRequestSession hid) =>
         DecodeStatus(await SendAsync(hid, 1, []));
 
@@ -51,7 +66,7 @@ internal sealed class XiberiaHeadsetProtocol(HidDeviceInfo endpoint) : IAudioBoa
         if (data.Length < 11 || data[0] == 0 || data[4] > 3)
             throw new IOException("耳机离线，或返回了不支持的设置报文。");
         return new XiberiaHeadsetSettings(data[3] <= 100 ? data[3] : null, data[4],
-            data[5] == 0, data[6] == 1, data[7] == 1, data[8] == 1);
+            data[5] == 0, data[6] == 1, data[7] == 1, data[8] == 1, data[9] == 0);
     }
 
     internal static byte[] Encode(byte command, byte[] payload)
@@ -78,4 +93,4 @@ internal sealed class XiberiaHeadsetProtocol(HidDeviceInfo endpoint) : IAudioBoa
 }
 
 internal sealed record XiberiaHeadsetSettings(int? Battery, int Preset,
-    bool MicEnabled, bool MicMonitoring, bool MicBoost, bool MicDenoise);
+    bool MicEnabled, bool MicMonitoring, bool MicBoost, bool MicDenoise, bool PromptToneEnabled);

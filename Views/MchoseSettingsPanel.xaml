@@ -9,6 +9,16 @@
             <Button x:Name="ReloadButton" Content="重新读取" Click="Reload_Click" />
             <ContentControl x:Name="MouseFields" HorizontalContentAlignment="Stretch" Visibility="Collapsed">
               <StackPanel Spacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <ComboBox x:Name="MouseProfile" AutomationProperties.Name="板载方案">
+                        <x:String>方案 1</x:String>
+                        <x:String>方案 2</x:String>
+                        <x:String>方案 3</x:String>
+                    </ComboBox>
+                    <Button Content="切换方案" Click="SelectMouseProfile_Click" />
+                </StackPanel>
+                <ComboBox x:Name="MousePolling" Header="有线回报率（Hz）" />
+                <Button Content="写入有线回报率" Click="ApplyMousePolling_Click" />
                 <NumberBox x:Name="DpiX" Header="当前档 DPI X" Minimum="200" Maximum="50000" />
                 <NumberBox x:Name="DpiY" Header="当前档 DPI Y" Minimum="200" Maximum="50000" />
                 <Button x:Name="ApplyDpiButton" Content="写入 DPI" Style="{StaticResource AccentButtonStyle}" Click="ApplyDpi_Click" />
@@ -17,7 +27,11 @@
             <ContentControl x:Name="KeyboardFields" HorizontalContentAlignment="Stretch" Visibility="Collapsed">
               <StackPanel Spacing="8">
                 <Slider x:Name="Brightness" Header="背光亮度（0–200）" Minimum="0" Maximum="200" StepFrequency="1" />
-                <Button Content="保存亮度" Click="ApplyBrightness_Click" />
+                <ComboBox x:Name="LightEffect" Header="背光效果" />
+                <Slider x:Name="LightSpeed" Header="速度" Minimum="0" Maximum="255" StepFrequency="1" />
+                <Slider x:Name="LightHue" Header="色相" Minimum="0" Maximum="255" StepFrequency="1" />
+                <Slider x:Name="LightSaturation" Header="饱和度" Minimum="0" Maximum="255" StepFrequency="1" />
+                <Button Content="保存背光" Click="ApplyLighting_Click" />
                 <ComboBox x:Name="LayerCombo" Header="层" SelectionChanged="KeySelectionChanged" />
                 <ComboBox x:Name="KeyCombo" Header="物理按键" DisplayMemberPath="Name" SelectionChanged="KeySelectionChanged" />
                 <TextBox x:Name="KeyCode" Header="VIA 键码（十六进制）" MaxLength="4" />

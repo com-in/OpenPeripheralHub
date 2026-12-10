@@ -14,6 +14,10 @@
                         <Slider x:Name="EndpointVolume" Header="Windows 设备音量（%）" Minimum="0" Maximum="100" StepFrequency="1" />
                         <ToggleSwitch x:Name="EndpointMute" Header="静音" />
                         <Button Content="应用系统音频设置" Style="{StaticResource AccentButtonStyle}" Click="Apply_Click" />
+                        <StackPanel x:Name="MicListenSettings" Spacing="8" Visibility="Collapsed">
+                            <ToggleSwitch x:Name="EndpointListen" Header="Windows 麦克风监听" />
+                            <Button Content="应用监听设置" Click="ApplyListen_Click" />
+                        </StackPanel>
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -44,6 +48,26 @@
                             <Button x:Name="McSaveEq" Content="写入所选预设" Click="McSaveEq_Click" IsEnabled="False" />
                         </StackPanel>
                     </Expander>
+                    <Expander x:Name="McParametricEq" Header="参数均衡器" HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Stretch" Visibility="Collapsed">
+                        <StackPanel Spacing="8">
+                            <ComboBox x:Name="McBandIndex" Header="频段" SelectionChanged="McBandIndex_SelectionChanged" />
+                            <Button x:Name="McReadPoint" Content="读取频段" Click="McReadPoint_Click" />
+                            <NumberBox x:Name="McFrequency" Header="频率（Hz）" Minimum="20" Maximum="22000" SmallChange="1" />
+                            <NumberBox x:Name="McPointGain" Header="增益（dB）" Minimum="-12" Maximum="12" SmallChange="0.1" />
+                            <NumberBox x:Name="McQ" Header="Q 值" Minimum="0.1" Maximum="24" SmallChange="0.1" />
+                            <ComboBox x:Name="McFilter" Header="滤波器">
+                                <x:String>峰值</x:String>
+                                <x:String>高通</x:String>
+                                <x:String>低通</x:String>
+                                <x:String>低架</x:String>
+                                <x:String>高架</x:String>
+                            </ComboBox>
+                            <ToggleSwitch x:Name="McPointEnabled" Header="启用频段" />
+                            <NumberBox x:Name="McTotalGain" Header="预设总增益（设备原始值）" Minimum="-32768" Maximum="32767" SmallChange="1" />
+                            <Button x:Name="McSavePoint" Content="写入频段与总增益" Click="McSavePoint_Click" />
+                        </StackPanel>
+                    </Expander>
                     <Expander x:Name="McSleep" Header="自动关机" HorizontalAlignment="Stretch"
                               HorizontalContentAlignment="Stretch" Visibility="Collapsed">
                         <StackPanel Spacing="8">
@@ -59,6 +83,26 @@
                             <Button x:Name="McReadMic" Content="读取麦克风状态" Click="McReadMic_Click" />
                             <ToggleSwitch x:Name="McNoiseReduction" Header="麦克风降噪" IsEnabled="False" />
                             <Button x:Name="McSaveMic" Content="写入麦克风设置" Click="McSaveMic_Click" IsEnabled="False" />
+                        </StackPanel>
+                    </Expander>
+                    <Expander x:Name="McLighting" Header="耳机灯效" HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Stretch" Visibility="Collapsed">
+                        <StackPanel Spacing="8">
+                            <Button x:Name="McReadLighting" Content="读取灯效" Click="McReadLighting_Click" />
+                            <ToggleSwitch x:Name="McLightEnabled" Header="灯效开关" />
+                            <ComboBox x:Name="McLightMode" Header="效果" />
+                            <NumberBox x:Name="McLightSpeed" Header="速度" Minimum="20" Maximum="100" SmallChange="1" />
+                            <NumberBox x:Name="McLightBrightness" Header="亮度" Minimum="1" Maximum="10" SmallChange="1" />
+                            <TextBox x:Name="McLightColor" Header="颜色（RRGGBB）" MaxLength="6" />
+                            <Button x:Name="McSaveLighting" Content="写入灯效" Click="McSaveLighting_Click" />
+                        </StackPanel>
+                    </Expander>
+                    <Expander x:Name="XiberiaVolume" Header="K06S 设备音量" HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Stretch" Visibility="Collapsed">
+                        <StackPanel Spacing="8">
+                            <NumberBox x:Name="XiberiaVolumePercent" Header="目标音量（%）" Minimum="0" Maximum="100"
+                                       SmallChange="1" SpinButtonPlacementMode="Compact" />
+                            <Button x:Name="XiberiaApplyVolume" Content="设置设备音量" Click="XiberiaApplyVolume_Click" />
                         </StackPanel>
                     </Expander>
                 </StackPanel>

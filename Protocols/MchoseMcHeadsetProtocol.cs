@@ -15,6 +15,9 @@ internal sealed class MchoseMcHeadsetProtocol(HidDeviceInfo endpoint) : IAudioBo
     private const byte ReadModeName = 5;
     private const byte WriteModeName = 24;
     private const byte ReadEqGains = 253;
+    private const byte ReadEqTotalGain = 249;
+    private const byte WriteEqPoint = 17;
+    private const byte WriteEqTotalGain = 23;
     internal const int BandCount = 10;
     private static readonly string[] Modes = ["游戏 1", "游戏 2", "游戏 3"];
 
@@ -23,6 +26,7 @@ internal sealed class MchoseMcHeadsetProtocol(HidDeviceInfo endpoint) : IAudioBo
     public string Name => endpoint.ProductName;
     public IReadOnlyList<string> Presets => Modes;
     public bool SupportsMicNoiseReduction => endpoint.ProductId == 24591;
+    public bool SupportsLighting => endpoint.ProductId == 24591;
 
     public static bool IsSupportedEndpoint(HidDeviceInfo h)
     {
@@ -84,6 +88,69 @@ internal sealed class MchoseMcHeadsetProtocol(HidDeviceInfo endpoint) : IAudioBo
                 async () => await ReadNameAsync(hid, mode) == preset.Name, "EQ 名称回读不一致。");
     }
 
+    public async Task<MchoseEqPointSettings> ReadEqPointAsync(int mode, int band)
+    {
+        ValidateBand(mode, band);
+        using var hid = new HidRequestSession(endpoint);
+        return await ReadEqPointAsync(hid, mode, band);
+    }
+
+    public async Task<MchoseEqPointSettings> SaveEqPointAsync(int mode, int band, MchoseEqPointSettings settings)
+    {
+        ValidateBand(mode, band);
+        byte[] pointPayload = EncodePoint(mode, band, settings.Point);
+        using var hid = new HidRequestSession(endpoint);
+        var current = await ReadEqPointAsync(hid, mode, band);
+        if (current.Point != settings.Point)
+            await WriteAndConfirmAsync(hid, WriteEqPoint, pointPayload,
+                async () => (await ReadEqPointAsync(hid, mode, band)).Point == settings.Point, "频段参数回读不一致。");
+        if (current.TotalGain != settings.TotalGain)
+        {
+            byte[] gainPayload = [(byte)mode, 0, 0];
+            BinaryPrimitives.WriteInt16BigEndian(gainPayload.AsSpan(1), settings.TotalGain);
+            await WriteAndConfirmAsync(hid, WriteEqTotalGain, gainPayload,
+                async () => (await ReadEqPointAsync(hid, mode, band)).TotalGain == settings.TotalGain, "总增益回读不一致。");
+        }
+        return settings;
+    }
+
+    private async Task<MchoseEqPointSettings> ReadEqPointAsync(HidRequestSession hid, int mode, int band)
+    {
+        var body = await QueryAsync(hid, ReadEq, [(byte)mode, (byte)band], matchPrefix: true);
+        var gain = await QueryAsync(hid, ReadEq, [(byte)mode, ReadEqTotalGain], matchPrefix: true);
+        if (gain.Length < 4) throw new IOException("总增益报文不完整。");
+        return new MchoseEqPointSettings(DecodePoint(body), BinaryPrimitives.ReadInt16BigEndian(gain.AsSpan(2)));
+    }
+
+    private static void ValidateBand(int mode, int band)
+    {
+        ValidateMode(mode);
+        if (band is < 0 or >= BandCount) throw new ArgumentOutOfRangeException(nameof(band));
+    }
+
+    internal static byte[] EncodePoint(int mode, int band, MchoseEqPoint point)
+    {
+        ValidateBand(mode, band);
+        if (point.Frequency is < 20 or > 22000 || point.Gain is < -120 or > 120 ||
+            point.Q is < 1 or > 240 || point.Filter > 4)
+            throw new ArgumentOutOfRangeException(nameof(point), "频段参数超出耳机支持范围。");
+        byte[] payload = [(byte)mode, (byte)band, 0, 0, 0, 0, point.Q, point.Filter, point.Enabled ? (byte)1 : (byte)0];
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(2), point.Frequency);
+        BinaryPrimitives.WriteInt16BigEndian(payload.AsSpan(4), point.Gain);
+        return payload;
+    }
+
+    internal static MchoseEqPoint DecodePoint(byte[] body)
+    {
+        if (body.Length < 13 || body[4] != BandCount || body[11] > 4 || body[12] > 1)
+            throw new IOException("EQ 频段报文无效。");
+        var point = new MchoseEqPoint(BinaryPrimitives.ReadUInt16BigEndian(body.AsSpan(6)),
+            BinaryPrimitives.ReadInt16BigEndian(body.AsSpan(8)), body[10], body[11], body[12] == 1);
+        if (point.Frequency is < 20 or > 22000 || point.Gain is < -120 or > 120 || point.Q is < 1 or > 240)
+            throw new IOException("EQ 频段报文包含越界参数。");
+        return point;
+    }
+
     public async Task<int> ReadSleepAsync()
     {
         using var hid = new HidRequestSession(endpoint);
@@ -104,6 +171,42 @@ internal sealed class MchoseMcHeadsetProtocol(HidDeviceInfo endpoint) : IAudioBo
         EnsureMicNoiseReduction();
         using var hid = new HidRequestSession(endpoint);
         return await ReadMicNoiseReductionAsync(hid);
+    }
+
+    public async Task<MchoseHeadsetLighting> ReadLightingAsync()
+    {
+        if (!SupportsLighting) throw new IOException("该型号未开放 SPI 灯效。");
+        using var hid = new HidRequestSession(endpoint);
+        return await ReadLightingAsync(hid);
+    }
+
+    public async Task<MchoseHeadsetLighting> SetLightingAsync(MchoseHeadsetLighting lighting)
+    {
+        if (!SupportsLighting) throw new IOException("该型号未开放 SPI 灯效。");
+        var payload = EncodeLighting(lighting);
+        using var hid = new HidRequestSession(endpoint);
+        if (await ReadLightingAsync(hid) != lighting)
+            await WriteAndConfirmAsync(hid, 28, payload, async () => await ReadLightingAsync(hid) == lighting, "耳机灯效回读不一致。");
+        return lighting;
+    }
+
+    private async Task<MchoseHeadsetLighting> ReadLightingAsync(HidRequestSession hid) =>
+        DecodeLighting(await QueryAsync(hid, 6, []));
+
+    internal static MchoseHeadsetLighting DecodeLighting(byte[] body)
+    {
+        if (body.Length < 7 || body[0] > 1) throw new IOException("耳机灯效报文无效。");
+        return new MchoseHeadsetLighting(body[0] == 1, body[1], body[2], body[3],
+            (body[4] << 16) | (body[5] << 8) | body[6]);
+    }
+
+    internal static byte[] EncodeLighting(MchoseHeadsetLighting lighting)
+    {
+        if (lighting.Mode is > 3 and not 224 || lighting.Speed is < 20 or > 100 ||
+            lighting.Brightness is < 1 or > 10 || lighting.Rgb is < 0 or > 0xFFFFFF)
+            throw new ArgumentOutOfRangeException(nameof(lighting), "灯效参数超出设备支持范围。");
+        return [lighting.Enabled ? (byte)1 : (byte)0, lighting.Mode, lighting.Speed, lighting.Brightness,
+            (byte)(lighting.Rgb >> 16), (byte)(lighting.Rgb >> 8), (byte)lighting.Rgb];
     }
 
     public async Task<bool> SetMicNoiseReductionAsync(bool enabled)
@@ -247,3 +350,6 @@ internal sealed class MchoseMcHeadsetProtocol(HidDeviceInfo endpoint) : IAudioBo
 }
 
 internal sealed record MchoseEqPreset(string Name, short[] Gains);
+internal sealed record MchoseEqPoint(ushort Frequency, short Gain, byte Q, byte Filter, bool Enabled);
+internal sealed record MchoseEqPointSettings(MchoseEqPoint Point, short TotalGain);
+internal sealed record MchoseHeadsetLighting(bool Enabled, byte Mode, byte Speed, byte Brightness, int Rgb);

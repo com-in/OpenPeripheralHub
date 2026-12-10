@@ -30,6 +30,7 @@ public sealed class PeripheralItem
     public ushort ProductId { get; init; }
     public string? BluetoothDeviceId { get; init; }
     public string? AudioEndpointId { get; init; }
+    public bool IsAudioCapture { get; init; }
     public IGamepadProtocol? GamepadProtocol { get; init; }
 
     public string CategoryIconGlyph => Category switch

@@ -4,6 +4,7 @@ namespace OpenPeripheralHub.Protocols;
 
 internal sealed class MchoseMouseProtocol(HidDeviceInfo endpoint)
 {
+    internal static IReadOnlyList<int> PollingRates { get; } = [125, 500, 1000, 2000, 4000, 8000];
     public string DevicePath => endpoint.DevicePath;
 
     public static MchoseMouseProtocol? Find(IEnumerable<HidDeviceInfo> collections)
@@ -20,6 +21,49 @@ internal sealed class MchoseMouseProtocol(HidDeviceInfo endpoint)
     {
         using var session = new HidRequestSession(endpoint);
         return await ReadAsync(session);
+    }
+
+    public async Task<MchoseMouseSettings> SelectProfileAsync(int profile)
+    {
+        if (profile is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(profile));
+        using var session = new HidRequestSession(endpoint);
+        if ((await ReadPerformanceAsync(session))[0] != profile)
+            await SendAsync(session, 0x0906, [(byte)profile]);
+        var current = await ReadAsync(session);
+        if (current.Profile != profile) throw new IOException("鼠标板载方案回读不一致。");
+        return current;
+    }
+
+    public async Task<MchoseMouseSettings> SetPollingRateAsync(MchoseMouseSettings expected, int rateIndex)
+    {
+        if (rateIndex < 0 || rateIndex >= PollingRates.Count) throw new ArgumentOutOfRangeException(nameof(rateIndex));
+        using var session = new HidRequestSession(endpoint);
+        byte[] performance = await ReadPerformanceAsync(session);
+        if (performance[0] != expected.Profile || (performance[1] & 15) != expected.Stage)
+            throw new IOException("鼠标方案或 DPI 档位已切换，请重新读取。");
+        if (DecodePollingIndex(performance[1]) != rateIndex)
+            await SendAsync(session, 0x0102, EncodePollingSettings(performance, rateIndex));
+        var current = await ReadAsync(session);
+        if (current.Profile != expected.Profile || current.PollingIndex != rateIndex)
+            throw new IOException("鼠标有线回报率回读不一致。");
+        return current;
+    }
+
+    internal static byte[] EncodePollingSettings(byte[] performance, int rateIndex)
+    {
+        byte[] payload = new byte[19];
+        performance.AsSpan(0, 9).CopyTo(payload);
+        int encodedRate = rateIndex == 0 ? 0 : rateIndex + 1;
+        payload[1] = (byte)((payload[1] & 15) | (encodedRate << 4));
+        payload[2] = (byte)((payload[2] & 0xF0) | (payload[1] & 15));
+        payload[4] &= 1;
+        return payload;
+    }
+
+    private static int DecodePollingIndex(byte packed)
+    {
+        int index = packed >> 4;
+        return index > 1 ? index - 1 : index;
     }
 
     public async Task SetDpiAsync(MchoseMouseSettings expected, int xDpi, int? yDpi)
@@ -42,9 +86,7 @@ internal sealed class MchoseMouseProtocol(HidDeviceInfo endpoint)
 
     private static async Task<MchoseMouseSettings> ReadAsync(HidRequestSession session)
     {
-        byte[] performance = await SendAsync(session, 0x0002, []);
-        if (performance.Length < 9 || performance[0] > 2)
-            throw new IOException("鼠标配置报文无效。");
+        byte[] performance = await ReadPerformanceAsync(session);
         byte profile = performance[0];
         byte[] horizontal = await SendAsync(session, 0x0003, [profile, 0]);
         if (horizontal.Length < 17 || horizontal[0] != profile || horizontal[1] != 0 ||
@@ -61,7 +103,15 @@ internal sealed class MchoseMouseProtocol(HidDeviceInfo endpoint)
                 throw new IOException("鼠标 Y 轴 DPI 报文与当前档位不匹配。");
             dpiY = BinaryPrimitives.ReadUInt16LittleEndian(vertical.AsSpan(5 + stage * 2));
         }
-        return new MchoseMouseSettings(profile, stage, dpiX, dpiY);
+        return new MchoseMouseSettings(profile, stage, dpiX, dpiY, DecodePollingIndex(performance[1]));
+    }
+
+    private static async Task<byte[]> ReadPerformanceAsync(HidRequestSession session)
+    {
+        byte[] performance = await SendAsync(session, 0x0002, []);
+        if (performance.Length < 9 || performance[0] > 2)
+            throw new IOException("鼠标配置报文无效。");
+        return performance;
     }
 
     private static byte[] DpiPayload(MchoseMouseSettings settings, byte direction, int value) =>
@@ -92,4 +142,4 @@ internal sealed class MchoseMouseProtocol(HidDeviceInfo endpoint)
     }
 }
 
-internal sealed record MchoseMouseSettings(byte Profile, byte Stage, int DpiX, int? DpiY);
+internal sealed record MchoseMouseSettings(byte Profile, byte Stage, int DpiX, int? DpiY, int PollingIndex);
