@@ -56,4 +56,6 @@ Reconnect the keyboard if a polling-rate change does not take effect immediately
 | MCHOSE GX87 with VIA-enabled USB firmware | Read and write per-layer keycodes and backlight brightness |
 | MCHOSE K7 V2 Ultra / Ultra+ (supported USB IDs) | Read and write current-stage DPI |
 | MCHOSE S9 Pro, G9 Pro, V9 and V9 Pro (10525:14429 variants) | Read battery and charging state, and select a built-in audio mode |
+| MCHOSE G9 V2, V9 Pro 2 and R9 (supported USB HID interfaces) | Read battery and charging state, select one of three onboard EQ presets, edit each preset's name and ten band gains, and configure the auto-shutdown timer |
+| MCHOSE G9 V2 | Read and change onboard microphone noise reduction |
 | XIBERIA K06S (supported USB IDs) | Read battery and microphone status, and change onboard EQ presets |

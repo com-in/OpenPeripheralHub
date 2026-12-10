@@ -93,13 +93,14 @@ public sealed class DeviceManagerService
     }
 
     internal IAudioBoard[] GetHeadsetBoards() =>
-        _lastHidSnapshot.Where(h => XiberiaHeadsetProtocol.IsSupportedEndpoint(h) || MchoseHeadsetProtocol.IsSupportedEndpoint(h))
+        _lastHidSnapshot.Where(h => XiberiaHeadsetProtocol.IsSupportedEndpoint(h) ||
+                MchoseHeadsetProtocol.IsSupportedEndpoint(h) || MchoseMcHeadsetProtocol.IsSupportedEndpoint(h))
             .GroupBy(h => (h.VendorId, h.ProductId, h.ProductName))
             .Where(group => group.Count() == 1)
             .Select(group => group.First())
             .Select<HidDeviceInfo, IAudioBoard>(h => XiberiaHeadsetProtocol.IsSupportedEndpoint(h)
                 ? new XiberiaHeadsetProtocol(h)
-                : new MchoseHeadsetProtocol(h))
+                : MchoseMcHeadsetProtocol.IsSupportedEndpoint(h) ? new MchoseMcHeadsetProtocol(h) : new MchoseHeadsetProtocol(h))
             .ToArray();
 
     public async Task ScanAndConnectAsync()

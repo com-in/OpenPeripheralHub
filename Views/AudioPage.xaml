@@ -23,12 +23,44 @@
                     <ComboBox x:Name="BoardCombo" Header="厂商设备" DisplayMemberPath="Name"
                               HorizontalAlignment="Stretch" SelectionChanged="Board_SelectionChanged" />
                     <TextBlock x:Name="BoardStatus" Style="{StaticResource WorkspaceDescriptionStyle}" />
-                    <ComboBox x:Name="BoardEq" Header="板载声音预设" IsEnabled="False" />
+                    <ComboBox x:Name="BoardEq" Header="板载声音预设" IsEnabled="False"
+                              SelectionChanged="BoardEq_SelectionChanged" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button x:Name="BoardReadButton" Content="读取耳机" Click="BoardRead_Click" />
-                        <Button x:Name="BoardApplyButton" Content="保存预设" IsEnabled="False"
+                        <Button x:Name="BoardApplyButton" Content="激活预设" IsEnabled="False"
                                 Style="{StaticResource AccentButtonStyle}" Click="BoardApply_Click" />
                     </StackPanel>
+                    <Expander x:Name="McEqualizer" Header="预设名称与十段增益" HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Stretch" Visibility="Collapsed">
+                        <StackPanel Spacing="8">
+                            <Button x:Name="McReadEq" Content="读取所选预设" Click="McReadEq_Click" />
+                            <TextBox x:Name="McPresetName" Header="预设名称" MaxLength="54" IsEnabled="False" />
+                            <Grid x:Name="McBands" ColumnSpacing="12" RowSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                            </Grid>
+                            <Button x:Name="McSaveEq" Content="写入所选预设" Click="McSaveEq_Click" IsEnabled="False" />
+                        </StackPanel>
+                    </Expander>
+                    <Expander x:Name="McSleep" Header="自动关机" HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Stretch" Visibility="Collapsed">
+                        <StackPanel Spacing="8">
+                            <Button x:Name="McReadSleep" Content="读取关机时间" Click="McReadSleep_Click" />
+                            <NumberBox x:Name="McSleepMinutes" Header="分钟（0 为关闭）" Minimum="0" Maximum="65535"
+                                       SmallChange="1" SpinButtonPlacementMode="Compact" IsEnabled="False" />
+                            <Button x:Name="McSaveSleep" Content="写入关机时间" Click="McSaveSleep_Click" IsEnabled="False" />
+                        </StackPanel>
+                    </Expander>
+                    <Expander x:Name="McMic" Header="麦克风降噪" HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Stretch" Visibility="Collapsed">
+                        <StackPanel Spacing="8">
+                            <Button x:Name="McReadMic" Content="读取麦克风状态" Click="McReadMic_Click" />
+                            <ToggleSwitch x:Name="McNoiseReduction" Header="麦克风降噪" IsEnabled="False" />
+                            <Button x:Name="McSaveMic" Content="写入麦克风设置" Click="McSaveMic_Click" IsEnabled="False" />
+                        </StackPanel>
+                    </Expander>
                 </StackPanel>
             </Border>
         </StackPanel>
