@@ -20,11 +20,20 @@ An open-source, vendor-DLL-free Windows 11 **WinUI 3 (.NET 8)** peripheral & gam
 
 ## Build & Run
 
-Requires **.NET 8 SDK** on Windows 10/11 (x64):
+Requires the **.NET 8 SDK** on Windows. The default build targets x64. Pass `-p:Platform=x86` or `-p:Platform=ARM64` for the corresponding Windows runtime.
 
 ```powershell
 dotnet build OpenPeripheralHub.csproj -c Debug -p:Platform=x64
+.\bin\x64\Debug\net8.0-windows10.0.19041.0\win-x64\OpenPeripheralHub.exe
 ```
+
+To produce a standalone x64 folder that includes both .NET and the Windows App SDK runtime:
+
+```powershell
+dotnet publish OpenPeripheralHub.csproj -c Release -p:Platform=x64 --self-contained true
+```
+
+Use the entire `bin\x64\Release\net8.0-windows10.0.19041.0\win-x64\publish\` folder when distributing the app.
 
 ## XIBERIA USB configuration
 
