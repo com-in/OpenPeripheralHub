@@ -1,10 +1,12 @@
 # OpenPeripheralHub
 
-An open-source, vendor-DLL-free Windows 11 **WinUI 3 (.NET 8)** peripheral & gamepad control hub.
+An open-source, vendor-DLL-free Windows **WinUI 3 (.NET 8)** hub for managing peripherals across manufacturers.
 
 ## Features
 
 - **100% Pure C# Native Transport (Zero Vendor DLLs)**
+  - Unified device inventory with a live-resizing square tile view and a list view.
+  - Windows Core Audio volume and mute for active audio input and output endpoints, including supported Windows headset connections.
   - Win32 HID (`setupapi.dll` + `hid.dll`) async I/O supporting Standard HID (`0xFFF0` / `0x0F`), C3 HID (`0xFF7A`), and GS-PC3 HID (`0xFFFF`) protocols.
   - Windows built-in XInput 1.4 (`xinput1_4.dll`) fallback for universal real-time input telemetry, battery status, and rumble testing.
 - **Full Configuration Suite (WinUI 3 + Windows 11 Mica)**
@@ -46,3 +48,12 @@ The app communicates directly with the vendor HID collection.
 | GTS68 / GTS68 Pro USB | Onboard profiles, two-layer key remapping, per-key actuation and rapid trigger, per-key RGB, main key lighting effect, speed and brightness, polling rate, keyboard switches |
 
 Reconnect the keyboard if a polling-rate change does not take effect immediately.
+
+## Additional native device adapters
+
+| Device | Available controls |
+| --- | --- |
+| MCHOSE GX87 with VIA-enabled USB firmware | Read and write per-layer keycodes and backlight brightness |
+| MCHOSE K7 V2 Ultra / Ultra+ (supported USB IDs) | Read and write current-stage DPI |
+| MCHOSE S9 Pro, G9 Pro, V9 and V9 Pro (10525:14429 variants) | Read battery and charging state, and select a built-in audio mode |
+| XIBERIA K06S (supported USB IDs) | Read battery and microphone status, and change onboard EQ presets |

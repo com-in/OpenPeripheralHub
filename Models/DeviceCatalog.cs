@@ -16,7 +16,8 @@ public enum ConnectionMode
     Wired,
     Wireless,
     Bluetooth,
-    XInput
+    XInput,
+    SystemAudio
 }
 
 public sealed record DeviceDescriptor(

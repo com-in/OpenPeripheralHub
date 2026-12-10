@@ -120,6 +120,7 @@ public sealed partial class InputPeripheralConfigPage : Page
         HidCollectionsList.Items.Clear();
         if (_selected == null)
         {
+            MchoseSettings.Bind([]);
             BindVendor(null);
             DeviceMetaText.Text = _selectedId == null ? "未检测到外接键鼠" : "所选外设已断开";
             DeviceMetaText.Visibility = Visibility.Visible;
@@ -140,6 +141,7 @@ public sealed partial class InputPeripheralConfigPage : Page
 
         // Inspect matching HID collections
         var matchingHids = App.DeviceManager.GetHidCollectionsForPeripheral(_selected);
+        MchoseSettings.Bind(matchingHids);
         BindVendor(XiberiaHidProtocol.Find(_selected, matchingHids));
         if (matchingHids.Count == 0)
         {

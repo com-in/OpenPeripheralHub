@@ -7,7 +7,8 @@ public enum PeripheralCategory
     Gamepad,
     Keyboard,
     Mouse,
-    Other
+    Other,
+    Audio
 }
 
 public sealed class PeripheralItem
@@ -28,6 +29,7 @@ public sealed class PeripheralItem
     public ushort VendorId { get; init; }
     public ushort ProductId { get; init; }
     public string? BluetoothDeviceId { get; init; }
+    public string? AudioEndpointId { get; init; }
     public IGamepadProtocol? GamepadProtocol { get; init; }
 
     public string CategoryIconGlyph => Category switch
@@ -35,6 +37,7 @@ public sealed class PeripheralItem
         PeripheralCategory.Gamepad => "\uE7FC",
         PeripheralCategory.Keyboard => "\uE765",
         PeripheralCategory.Mouse => "\uE962",
+        PeripheralCategory.Audio => "\uE7F6",
         _ => "\uE88E"
     };
 
@@ -44,6 +47,7 @@ public sealed class PeripheralItem
         ConnectionMode.Wireless => "无线",
         ConnectionMode.Wired => "USB 有线",
         ConnectionMode.XInput => "XInput",
+        ConnectionMode.SystemAudio => "Windows 音频",
         _ => "未知"
     };
 

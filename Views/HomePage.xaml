@@ -3,6 +3,7 @@
     x:Class="OpenPeripheralHub.Views.HomePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenPeripheralHub.Views"
     NavigationCacheMode="Required">
 
     <ScrollViewer Padding="24,20,24,32" HorizontalScrollMode="Disabled">
@@ -50,6 +51,12 @@
             </Border>
 
             <StackPanel Spacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="6" AutomationProperties.Name="设备显示方式">
+                    <ToggleButton x:Name="ListViewButton" Content="列表" Tag="List" IsChecked="True"
+                                  Click="LayoutButton_Click" />
+                    <ToggleButton x:Name="TileViewButton" Content="平铺" Tag="Tiles"
+                                  Click="LayoutButton_Click" />
+                </StackPanel>
                 <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
                               VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
                     <StackPanel Orientation="Horizontal" Spacing="6">
@@ -61,14 +68,13 @@
                                       Content="蓝牙" Tag="Bluetooth" Click="FilterButton_Click" />
                         <ToggleButton x:Name="FilterOtherBtn" Style="{StaticResource FilterPillStyle}"
                                       Content="键鼠" Tag="Input" Click="FilterButton_Click" />
+                        <ToggleButton x:Name="FilterAudioBtn" Style="{StaticResource FilterPillStyle}"
+                                      Content="音频" Tag="Audio" Click="FilterButton_Click" />
                     </StackPanel>
                 </ScrollViewer>
 
-                <ItemsControl x:Name="PeripheralGrid">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                </ItemsControl>
+                <StackPanel x:Name="DeviceListPanel" Spacing="8" />
+                <local:DeviceTilesPanel x:Name="DeviceTiles" Visibility="Collapsed" />
 
                 <Border x:Name="EmptyStateCard" Visibility="Collapsed" Style="{StaticResource SurfaceCardStyle}" Padding="24">
                     <StackPanel Spacing="8">

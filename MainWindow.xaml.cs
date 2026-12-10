@@ -120,6 +120,15 @@ public sealed partial class MainWindow : Window
             ContentFrame.Navigate(typeof(InputPeripheralConfigPage), item.Id, new EntranceNavigationTransitionInfo());
     }
 
+    public void NavigateToAudio(PeripheralItem item)
+    {
+        SelectNavigationItem("Audio");
+        if (ContentFrame.Content is AudioPage page)
+            page.SelectEndpoint(item.Id);
+        else
+            ContentFrame.Navigate(typeof(AudioPage), item.Id, new EntranceNavigationTransitionInfo());
+    }
+
     private void NavigatePageOnly(string tag)
     {
         if (tag == "Home" || tag.StartsWith("Home:", StringComparison.Ordinal))
@@ -145,6 +154,7 @@ public sealed partial class MainWindow : Window
             "Motion" => typeof(MotionPage),
             "Macro" => typeof(MacroPage),
             "InputConfig" => typeof(InputPeripheralConfigPage),
+            "Audio" => typeof(AudioPage),
             "DiagnosticsDfu" => typeof(DiagnosticsDfuPage),
             "About" => typeof(AboutPage),
             _ => typeof(HomePage)

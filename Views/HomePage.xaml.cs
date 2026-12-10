@@ -14,6 +14,7 @@ public sealed partial class HomePage : Page
     private string _currentFilter = "All";
     private string _searchQuery = "";
     private bool _deviceActionInProgress;
+    private bool _showTiles;
 
     public HomePage()
     {
@@ -45,6 +46,7 @@ public sealed partial class HomePage : Page
         FilterGamepadBtn.IsChecked = tag == "Gamepad";
         FilterBluetoothBtn.IsChecked = tag == "Bluetooth";
         FilterOtherBtn.IsChecked = tag == "Input";
+        FilterAudioBtn.IsChecked = tag == "Audio";
         RenderPeripherals();
     }
 
@@ -76,6 +78,7 @@ public sealed partial class HomePage : Page
         FilterGamepadBtn.Content = $"手柄 ({gamepadCount})";
         FilterBluetoothBtn.Content = $"蓝牙 ({btCount})";
         FilterOtherBtn.Content = $"键鼠 ({inputCount})";
+        FilterAudioBtn.Content = $"音频 ({all.Count(p => p.Category == PeripheralCategory.Audio)})";
 
         SummaryText.Text = $"已发现 {totalCount} 台 · {all.Count(p => p.IsConnected)} 台已连接";
 
@@ -84,6 +87,7 @@ public sealed partial class HomePage : Page
             "Gamepad" => all.Where(p => p.Category == PeripheralCategory.Gamepad),
             "Bluetooth" => all.Where(p => p.IsBluetooth),
             "Input" => all.Where(p => p.Category is PeripheralCategory.Keyboard or PeripheralCategory.Mouse),
+            "Audio" => all.Where(p => p.Category == PeripheralCategory.Audio),
             _ => all.AsEnumerable()
         };
 
@@ -99,10 +103,14 @@ public sealed partial class HomePage : Page
 
         var result = filtered.ToList();
 
-        PeripheralGrid.Items.Clear();
+        DeviceListPanel.Children.Clear();
+        DeviceTiles.Children.Clear();
+        DeviceListPanel.Visibility = _showTiles ? Visibility.Collapsed : Visibility.Visible;
+        DeviceTiles.Visibility = _showTiles ? Visibility.Visible : Visibility.Collapsed;
+        Panel inventory = _showTiles ? DeviceTiles : DeviceListPanel;
         foreach (var item in result)
         {
-            PeripheralGrid.Items.Add(BuildPeripheralCard(item));
+            inventory.Children.Add(BuildPeripheralCard(item, _showTiles));
         }
 
         EmptyStateCard.Visibility = result.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -112,7 +120,7 @@ public sealed partial class HomePage : Page
             : "试试其他分类，或清除搜索词。";
     }
 
-    private Border BuildPeripheralCard(PeripheralItem item)
+    private Border BuildPeripheralCard(PeripheralItem item, bool tile)
     {
         bool selected = item.IsActive && item.IsConnected;
         var card = new Border
@@ -170,13 +178,13 @@ public sealed partial class HomePage : Page
         {
             if (!selected)
             {
-                var select = CreateDeviceButton(item.IsConnected ? "选中" : "连接", item.Name, "\uE73E");
+                var select = CreateDeviceButton(item.IsConnected ? "选中" : "连接", item.Name, "\uE73E", iconOnly: tile);
                 select.Click += async (_, _) => await UseGamepadAsync(select, item, configure: false, vibrate: false);
                 actions.Children.Add(select);
             }
 
             var configure = CreateDeviceButton(protocol.SupportsHardwareConfig ? "配置" : "本地方案",
-                item.Name, "\uE713", accent: selected);
+                item.Name, "\uE713", accent: selected, iconOnly: tile);
             configure.Click += async (_, _) => await UseGamepadAsync(configure, item, configure: true, vibrate: false);
             actions.Children.Add(configure);
 
@@ -193,8 +201,32 @@ public sealed partial class HomePage : Page
         else
         {
             var configure = CreateDeviceButton("配置", item.Name, "\uE713");
-            configure.Click += (_, _) => App.MainWindowInstance?.NavigateToInputConfig(item);
+            configure.Click += (_, _) =>
+            {
+                if (item.AudioEndpointId != null) App.MainWindowInstance?.NavigateToAudio(item);
+                else App.MainWindowInstance?.NavigateToInputConfig(item);
+            };
             actions.Children.Add(configure);
+        }
+
+        if (tile)
+        {
+            var content = new Grid { RowSpacing = 8 };
+            content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            row.Children.Remove(icon);
+            row.Children.Remove(identity);
+            icon.HorizontalAlignment = HorizontalAlignment.Left;
+            content.Children.Add(icon);
+            identity.VerticalAlignment = VerticalAlignment.Top;
+            Grid.SetColumn(identity, 0);
+            Grid.SetRow(identity, 1);
+            content.Children.Add(identity);
+            Grid.SetRow(actions, 2);
+            content.Children.Add(actions);
+            card.Child = content;
+            return card;
         }
 
         Grid.SetColumn(actions, 2);
@@ -208,6 +240,14 @@ public sealed partial class HomePage : Page
             Grid.SetColumn(actions, compact ? 1 : 2);
         };
         return card;
+    }
+
+    private void LayoutButton_Click(object sender, RoutedEventArgs e)
+    {
+        _showTiles = ReferenceEquals(sender, TileViewButton);
+        ListViewButton.IsChecked = !_showTiles;
+        TileViewButton.IsChecked = _showTiles;
+        RenderPeripherals();
     }
 
     private static Button CreateDeviceButton(string label, string name, string glyph, bool accent = false, bool iconOnly = false)

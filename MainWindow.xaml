@@ -54,7 +54,7 @@
                 <NavigationViewItemSeparator />
                 <NavigationViewItemHeader Content="设备管理" />
 
-                <NavigationViewItem x:Name="GamepadGroupNav" Content="游戏手柄" Tag="GamepadGroup" IsExpanded="True" SelectsOnInvoked="False">
+                <NavigationViewItem Content="游戏手柄" Tag="GamepadGroup" IsExpanded="False" SelectsOnInvoked="False">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE7FC;" /></NavigationViewItem.Icon>
                     <NavigationViewItem.MenuItems>
                         <NavigationViewItem Content="总览与方案" Tag="Dashboard">
@@ -86,6 +86,9 @@
                 </NavigationViewItem>
                 <NavigationViewItem Content="键盘与鼠标" Tag="InputConfig">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE962;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="音频设备" Tag="Audio">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE7F6;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
 
                 <NavigationViewItemSeparator />

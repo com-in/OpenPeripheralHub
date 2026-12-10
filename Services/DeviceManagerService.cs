@@ -92,6 +92,16 @@ public sealed class DeviceManagerService
             .ToList();
     }
 
+    internal IAudioBoard[] GetHeadsetBoards() =>
+        _lastHidSnapshot.Where(h => XiberiaHeadsetProtocol.IsSupportedEndpoint(h) || MchoseHeadsetProtocol.IsSupportedEndpoint(h))
+            .GroupBy(h => (h.VendorId, h.ProductId, h.ProductName))
+            .Where(group => group.Count() == 1)
+            .Select(group => group.First())
+            .Select<HidDeviceInfo, IAudioBoard>(h => XiberiaHeadsetProtocol.IsSupportedEndpoint(h)
+                ? new XiberiaHeadsetProtocol(h)
+                : new MchoseHeadsetProtocol(h))
+            .ToArray();
+
     public async Task ScanAndConnectAsync()
     {
         await _deviceLock.WaitAsync();
@@ -99,6 +109,15 @@ public sealed class DeviceManagerService
         {
             if (_shuttingDown) return;
             var matchedGamepads = new List<IGamepadProtocol>();
+            var audioScan = Task.Run(() =>
+            {
+                try { return WindowsAudioService.Enumerate(); }
+                catch (System.Runtime.InteropServices.COMException ex)
+                {
+                    OnPacketLogged($"Windows 音频扫描失败：{ex.Message}");
+                    return new List<PeripheralItem>();
+                }
+            });
             var allHid = await Task.Run(() => Win32HidTransport.EnumerateDevices(null));
             _lastHidSnapshot = allHid;
 
@@ -259,7 +278,7 @@ public sealed class DeviceManagerService
             foreach (var dev in matchedGamepads)
                 DiscoveredDevices.Add(dev);
 
-            RebuildAllPeripherals(allHid, offlinePairedBt);
+            RebuildAllPeripherals(allHid, offlinePairedBt, await audioScan);
 
             if (preserved != null)
             {
@@ -333,7 +352,8 @@ public sealed class DeviceManagerService
         }
     }
 
-    private void RebuildAllPeripherals(List<HidDeviceInfo> allHid, List<BluetoothGamepadInfo> offlinePairedBt)
+    private void RebuildAllPeripherals(List<HidDeviceInfo> allHid, List<BluetoothGamepadInfo> offlinePairedBt,
+        List<PeripheralItem> audioEndpoints)
     {
         AllPeripherals.Clear();
 
@@ -432,6 +452,7 @@ public sealed class DeviceManagerService
             });
         }
 
+        foreach (var endpoint in audioEndpoints) AllPeripherals.Add(endpoint);
         PeripheralsChanged?.Invoke();
     }
 

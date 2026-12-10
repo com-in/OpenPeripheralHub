@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page x:Class="OpenPeripheralHub.Views.AudioPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer Padding="24,20,24,32" HorizontalScrollMode="Disabled">
+        <StackPanel MaxWidth="740" Spacing="16">
+            <TextBlock Text="音频设备" Style="{StaticResource WorkspaceTitleStyle}" />
+            <Border Style="{StaticResource SurfaceCardStyle}">
+                <StackPanel Spacing="12">
+                    <ComboBox x:Name="EndpointCombo" Header="设备" HorizontalAlignment="Stretch"
+                              SelectionChanged="Endpoint_SelectionChanged" DisplayMemberPath="Name" />
+                    <TextBlock x:Name="EndpointStatus" Style="{StaticResource WorkspaceDescriptionStyle}" />
+                    <StackPanel x:Name="EndpointControls" Spacing="12" Visibility="Collapsed">
+                        <Slider x:Name="EndpointVolume" Header="Windows 设备音量（%）" Minimum="0" Maximum="100" StepFrequency="1" />
+                        <ToggleSwitch x:Name="EndpointMute" Header="静音" />
+                        <Button Content="应用系统音频设置" Style="{StaticResource AccentButtonStyle}" Click="Apply_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <Border x:Name="BoardCard" Style="{StaticResource SurfaceCardStyle}" Visibility="Collapsed">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="厂商耳机板载设置" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <ComboBox x:Name="BoardCombo" Header="厂商设备" DisplayMemberPath="Name"
+                              HorizontalAlignment="Stretch" SelectionChanged="Board_SelectionChanged" />
+                    <TextBlock x:Name="BoardStatus" Style="{StaticResource WorkspaceDescriptionStyle}" />
+                    <ComboBox x:Name="BoardEq" Header="板载声音预设" IsEnabled="False" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="BoardReadButton" Content="读取耳机" Click="BoardRead_Click" />
+                        <Button x:Name="BoardApplyButton" Content="保存预设" IsEnabled="False"
+                                Style="{StaticResource AccentButtonStyle}" Click="BoardApply_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>
