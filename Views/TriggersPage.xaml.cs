@@ -12,7 +12,12 @@ public sealed partial class TriggersPage : Page
     public TriggersPage()
     {
         InitializeComponent();
-        Loaded += (_, _) => LoadData();
+        Loaded += (_, _) =>
+        {
+            App.DeviceManager.ActiveProfileChanged += LoadData;
+            LoadData();
+        };
+        Unloaded += (_, _) => App.DeviceManager.ActiveProfileChanged -= LoadData;
     }
 
     private void LoadData()
@@ -55,20 +60,6 @@ public sealed partial class TriggersPage : Page
     private async void ApplyTriggers_Click(object sender, RoutedEventArgs e)
     {
         SaveToModel();
-        await App.DeviceManager.SaveLocalProfilesAsync();
-        var dev = App.DeviceManager.ActiveDevice;
-        if (dev != null && dev.SupportsHardwareConfig)
-        {
-            await dev.ApplyTriggersAsync(App.DeviceManager.ActiveProfile);
-            App.MainWindowInstance?.ShowToast("扳机参数已应用", "左右扳机死区与快速扳机模式已同步。", InfoBarSeverity.Success);
-        }
-        else if (dev != null)
-        {
-            App.MainWindowInstance?.ShowToast("扳机参数已保存", $"已保存至本地方案（{dev.Descriptor.DisplayName} 当前通道不支持板载扳机写入）。", InfoBarSeverity.Informational);
-        }
-        else
-        {
-            App.MainWindowInstance?.ShowToast("扳机参数已保存", "当前未连接手柄，设置已保存至本地方案。", InfoBarSeverity.Warning);
-        }
+        await App.DeviceManager.ApplyProfileSectionAsync("扳机设置", (dev, profile) => dev.ApplyTriggersAsync(profile));
     }
 }

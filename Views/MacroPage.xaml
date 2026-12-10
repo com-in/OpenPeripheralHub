@@ -5,31 +5,35 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:models="using:OpenPeripheralHub.Models">
 
-    <ScrollViewer Padding="28,20,28,28">
-        <StackPanel Spacing="18" MaxWidth="1040" HorizontalAlignment="Stretch">
-            <Grid>
-                <TextBlock Text="硬件宏录制与步骤编辑器 (最多 32 步)" Style="{StaticResource TitleTextBlockStyle}" />
-                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+    <ScrollViewer Padding="24,20,24,32" HorizontalScrollMode="Disabled">
+        <StackPanel Spacing="18" MaxWidth="940" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="8">
+                <TextBlock Text="宏编辑器" Style="{StaticResource WorkspaceTitleStyle}" />
+                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Left">
                     <Button x:Name="RecordBtn" Content="开始硬件录制" Click="RecordBtn_Click" />
                     <Button Content="写入宏到背键" Style="{StaticResource AccentButtonStyle}" Click="ApplyMacro_Click" />
                 </StackPanel>
-            </Grid>
+            </StackPanel>
 
-            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="18">
+            <Border Style="{StaticResource SurfaceCardStyle}">
                 <StackPanel Spacing="14">
-                    <StackPanel Orientation="Horizontal" Spacing="16">
-                        <ComboBox x:Name="MacroSlotCombo" Header="选择背键槽位" Width="200" SelectionChanged="MacroSlotCombo_SelectionChanged" />
-                        <ComboBox x:Name="LoopModeCombo" Header="循环模式" Width="220" SelectionChanged="LoopModeCombo_SelectionChanged">
-                            <ComboBoxItem Content="触发一次 (Once)" />
-                            <ComboBoxItem Content="按住循环 (Hold to Repeat)" />
-                            <ComboBoxItem Content="切换循环 (Toggle Repeat)" />
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <ComboBox x:Name="MacroSlotCombo" Header="背键" HorizontalAlignment="Stretch" SelectionChanged="MacroSlotCombo_SelectionChanged" />
+                        <ComboBox x:Name="LoopModeCombo" Grid.Column="1" Header="循环模式" HorizontalAlignment="Stretch" SelectionChanged="LoopModeCombo_SelectionChanged">
+                            <ComboBoxItem Content="触发一次" />
+                            <ComboBoxItem Content="按住循环" />
+                            <ComboBoxItem Content="切换循环" />
                         </ComboBox>
-                    </StackPanel>
+                    </Grid>
 
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <TextBox x:Name="NewKeyBox" Header="按键名" Text="A" Width="120" />
-                        <NumberBox x:Name="NewPressBox" Header="按下时长 (ms)" Value="50" Minimum="10" Maximum="2550" Width="150" />
-                        <NumberBox x:Name="NewDelayBox" Header="步间延迟 (ms)" Value="30" Minimum="0" Maximum="2550" Width="150" />
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <TextBox x:Name="NewKeyBox" Header="按键" Text="A" />
+                        <NumberBox x:Name="NewPressBox" Grid.Column="1" Header="按下（ms）" Value="50" Minimum="10" Maximum="2550" />
+                        <NumberBox x:Name="NewDelayBox" Grid.Column="2" Header="延迟（ms）" Value="30" Minimum="0" Maximum="2550" />
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Content="添加步骤" VerticalAlignment="Bottom" Click="AddStep_Click" />
                         <Button Content="删除选中" VerticalAlignment="Bottom" Click="RemoveStep_Click" />
                     </StackPanel>
@@ -39,9 +43,9 @@
                             <DataTemplate x:DataType="models:MacroStepItem">
                                 <Grid Padding="6,4" ColumnSpacing="20">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120" />
-                                        <ColumnDefinition Width="140" />
-                                        <ColumnDefinition Width="140" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{x:Bind KeyName}" FontWeight="SemiBold" />
                                     <TextBlock Grid.Column="1" Text="{x:Bind PressDurationMs}" />

@@ -22,8 +22,11 @@ public sealed class PeripheralItem
     public bool IsBluetooth => ConnectionMode == ConnectionMode.Bluetooth;
     public bool IsPairedBluetoothOnly { get; set; }
     public int? BatteryPercent { get; set; }
+    public BatteryBand? BatteryBand { get; set; }
     public string AddressOrIds { get; init; } = "";
     public string ProtocolBadge { get; init; } = "";
+    public ushort VendorId { get; init; }
+    public ushort ProductId { get; init; }
     public string? BluetoothDeviceId { get; init; }
     public IGamepadProtocol? GamepadProtocol { get; init; }
 
@@ -52,5 +55,15 @@ public sealed class PeripheralItem
                 ? "已配对 · 未连接"
                 : "离线";
 
-    public string BatteryText => BatteryPercent.HasValue ? $"{BatteryPercent.Value}%" : "--";
+    public string BatteryText => FormatBattery(BatteryPercent, BatteryBand);
+
+    public static string FormatBattery(int? percent, BatteryBand? band) =>
+        percent is >= 0 and <= 100 ? $"{percent}%" : band switch
+        {
+            Models.BatteryBand.Empty => "电量耗尽",
+            Models.BatteryBand.Low => "电量低",
+            Models.BatteryBand.Medium => "电量中等",
+            Models.BatteryBand.Full => "电量充足",
+            _ => "—"
+        };
 }

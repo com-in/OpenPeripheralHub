@@ -47,12 +47,13 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
             vid,
             pid,
             hasTriggerMotors: winRtGamepad != null,
-            isBle: btInfo.IsBle);
+            isBle: btInfo.IsBle,
+            isBluetooth: true);
 
         DevicePath = $"bt://{(string.IsNullOrEmpty(btInfo.MacAddress) ? btInfo.DeviceId : btInfo.MacAddress)}";
         _state.FirmwareVersion = btInfo.IsBle ? "Bluetooth LE (HOGP)" : "Bluetooth Classic (HID)";
         _state.MacAddress = string.IsNullOrEmpty(btInfo.MacAddress) ? "BT-GAMEPAD" : btInfo.MacAddress;
-        _state.BatteryLevel = btInfo.BatteryLevel ?? 100;
+        _state.BatteryLevel = btInfo.BatteryLevel ?? -1;
     }
 
     public BluetoothGamepadProtocol(HidDeviceInfo hidInfo, RawGameController? rawController = null, Gamepad? winRtGamepad = null)
@@ -65,29 +66,48 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
             ? hidInfo.ProductName
             : !string.IsNullOrWhiteSpace(rawController?.DisplayName)
                 ? rawController.DisplayName
-                : $"蓝牙 HID 手柄 (0x{hidInfo.VendorId:X4}:0x{hidInfo.ProductId:X4})";
-
-        bool isBle = hidInfo.DevicePath.Contains("BTHLE", StringComparison.OrdinalIgnoreCase);
+                : hidInfo.IsBluetooth
+                    ? $"蓝牙 HID 手柄 (0x{hidInfo.VendorId:X4}:0x{hidInfo.ProductId:X4})"
+                    : $"USB HID 手柄 (0x{hidInfo.VendorId:X4}:0x{hidInfo.ProductId:X4})";
 
         Descriptor = DeviceCatalog.CreateBluetoothDescriptor(
             name,
             hidInfo.VendorId,
             hidInfo.ProductId,
             hasTriggerMotors: winRtGamepad != null,
-            isBle: isBle);
+            isBle: hidInfo.IsBluetoothLe,
+            isBluetooth: hidInfo.IsBluetooth);
 
         DevicePath = hidInfo.DevicePath;
-        _state.FirmwareVersion = isBle ? "Bluetooth LE (HID)" : "Bluetooth Classic (HID)";
-        _state.MacAddress = $"BT-{hidInfo.VendorId:X4}-{hidInfo.ProductId:X4}";
-        _state.BatteryLevel = 100;
+        _state.FirmwareVersion = hidInfo.IsBluetooth
+            ? (hidInfo.IsBluetoothLe ? "Bluetooth LE (HID)" : "Bluetooth Classic (HID)")
+            : "Standard USB HID";
+        _state.MacAddress = hidInfo.IsBluetooth
+            ? $"BT-{hidInfo.VendorId:X4}-{hidInfo.ProductId:X4}"
+            : $"USB-{hidInfo.VendorId:X4}-{hidInfo.ProductId:X4}";
     }
 
     public Task<bool> ConnectAsync(CancellationToken ct = default)
     {
-        BindWinRtInputSources();
+        BindInputSources();
+
+        if (_winRtGamepad == null && _rawController == null)
+        {
+            _connected = false;
+            _state.IsConnected = false;
+            Log($"[Bluetooth] {Descriptor.DisplayName} 未找到与该手柄匹配的 Windows 输入通道。");
+            StateUpdated?.Invoke(_state.Clone());
+            return Task.FromResult(false);
+        }
+
+        Gamepad.GamepadAdded += OnWinRtGamepadAdded;
+        Gamepad.GamepadRemoved += OnWinRtGamepadRemoved;
+        RawGameController.RawGameControllerAdded += OnRawControllerAdded;
+        RawGameController.RawGameControllerRemoved += OnRawControllerRemoved;
+
         _connected = true;
         _state.IsConnected = true;
-        RefreshBatteryFromWinRt();
+        RefreshBattery();
 
         _pollTimer?.Dispose();
         _pollTimer = new Timer(PollState, null, 16, 16);
@@ -96,24 +116,66 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
             ? "Windows.Gaming.Input.Gamepad"
             : _rawController != null
                 ? $"RawGameController ({_rawController.AxisCount} 轴 / {_rawController.ButtonCount} 键)"
-                : "Bluetooth HID 待机监听";
+                : "等待系统输入通道就绪";
 
-        Log($"[Bluetooth] 已连接 {Descriptor.DisplayName} ({_state.MacAddress}) · 输入通道: {sourceLabel}");
+        Log($"[{(Descriptor.Mode == ConnectionMode.Bluetooth ? "Bluetooth" : "USB-HID")}] 已连接 {Descriptor.DisplayName} ({_state.MacAddress}) · 输入通道: {sourceLabel}");
         StateUpdated?.Invoke(_state.Clone());
         return Task.FromResult(true);
     }
 
-    public Task DisconnectAsync()
+    public async Task DisconnectAsync()
     {
-        _pollTimer?.Dispose();
-        _pollTimer = null;
+        Gamepad.GamepadAdded -= OnWinRtGamepadAdded;
+        Gamepad.GamepadRemoved -= OnWinRtGamepadRemoved;
+        RawGameController.RawGameControllerAdded -= OnRawControllerAdded;
+        RawGameController.RawGameControllerRemoved -= OnRawControllerRemoved;
+
         _connected = false;
+        if (Interlocked.Exchange(ref _pollTimer, null) is { } timer)
+            await timer.DisposeAsync();
         _state.IsConnected = false;
         StateUpdated?.Invoke(_state.Clone());
-        return Task.CompletedTask;
     }
 
-    private void BindWinRtInputSources()
+    private void OnWinRtGamepadAdded(object? sender, Gamepad gp)
+    {
+        if (_winRtGamepad == null)
+        {
+            BindInputSources();
+            if (_winRtGamepad != null)
+                Log($"[Input] 已自动绑定 Windows.Gaming.Input.Gamepad ({Descriptor.DisplayName})");
+        }
+    }
+
+    private void OnWinRtGamepadRemoved(object? sender, Gamepad gp)
+    {
+        if (ReferenceEquals(_winRtGamepad, gp))
+        {
+            _winRtGamepad = null;
+            Log($"[Input] Gamepad 输入通道已断开 ({Descriptor.DisplayName})");
+        }
+    }
+
+    private void OnRawControllerAdded(object? sender, RawGameController raw)
+    {
+        if (_rawController == null)
+        {
+            BindInputSources();
+            if (_rawController != null)
+                Log($"[Input] 已自动绑定 RawGameController ({raw.DisplayName})");
+        }
+    }
+
+    private void OnRawControllerRemoved(object? sender, RawGameController raw)
+    {
+        if (ReferenceEquals(_rawController, raw))
+        {
+            _rawController = null;
+            Log($"[Input] RawGameController 已断开 ({Descriptor.DisplayName})");
+        }
+    }
+
+    private void BindInputSources()
     {
         try
         {
@@ -133,18 +195,11 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
                         (r.DisplayName.Contains(_btInfo.Name, StringComparison.OrdinalIgnoreCase) ||
                          _btInfo.Name.Contains(r.DisplayName, StringComparison.OrdinalIgnoreCase)));
                 }
-                if (_rawController == null && raws.Count == 1)
-                    _rawController = raws[0];
             }
 
             if (_winRtGamepad == null && _rawController != null)
             {
                 _winRtGamepad = Gamepad.FromGameController(_rawController);
-            }
-
-            if (_winRtGamepad == null && Gamepad.Gamepads.Count == 1)
-            {
-                _winRtGamepad = Gamepad.Gamepads[0];
             }
         }
         catch { }
@@ -155,9 +210,15 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
         if (!_connected) return;
         _tickCount++;
 
-        if (_winRtGamepad == null && _rawController == null && _tickCount % 60 == 0)
+        if (_winRtGamepad == null && _rawController == null)
         {
-            BindWinRtInputSources();
+            BindInputSources();
+            if (_winRtGamepad == null && _rawController == null)
+            {
+                _connected = false;
+                StateUpdated?.Invoke(new GamepadLiveState());
+                return;
+            }
         }
 
         try
@@ -194,7 +255,7 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
                 if (b.HasFlag(GamepadButtons.Paddle4)) _state.PressedButtons.Add("M4");
 
                 if (_tickCount % 300 == 0)
-                    RefreshBatteryFromWinRt();
+                    RefreshBattery();
 
                 StateUpdated?.Invoke(_state.Clone());
             }
@@ -251,17 +312,22 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
         catch { }
     }
 
-    private void RefreshBatteryFromWinRt()
+    private void RefreshBattery()
+        => RefreshBattery(_winRtGamepad, _state);
+
+    internal Gamepad? WinRtGamepad => _winRtGamepad;
+
+    internal static void RefreshBattery(Gamepad? gamepad, GamepadLiveState state)
     {
         try
         {
-            var report = _winRtGamepad?.TryGetBatteryReport();
+            var report = gamepad?.TryGetBatteryReport();
             if (report?.RemainingCapacityInMilliwattHours is int rem &&
                 report.FullChargeCapacityInMilliwattHours is int full &&
-                full > 0)
+                full > 0 && rem >= 0 && rem <= full)
             {
-                _state.BatteryLevel = Math.Clamp((int)Math.Round(rem * 100.0 / full), 0, 100);
-                _state.ChargeState = report.Status == Windows.System.Power.BatteryStatus.Charging ? 1 : 0;
+                state.BatteryLevel = (int)Math.Round(rem * 100.0 / full);
+                state.ChargeState = report.Status == Windows.System.Power.BatteryStatus.Charging ? 1 : 0;
             }
         }
         catch { }
@@ -270,34 +336,38 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
     public async Task TestVibrationAsync(byte leftMotor, byte rightMotor, int durationMs = 600)
     {
         if (_winRtGamepad == null)
+            BindInputSources();
+
+        if (_winRtGamepad is { } gamepad)
         {
-            Log("[Bluetooth] 当前蓝牙 HID 通道未暴露标准震动接口。");
+            gamepad.Vibration = new GamepadVibration
+            {
+                LeftMotor = leftMotor / 255.0,
+                RightMotor = rightMotor / 255.0,
+                LeftTrigger = (leftMotor / 255.0) * 0.5,
+                RightTrigger = (rightMotor / 255.0) * 0.5
+            };
+            Log($"[Bluetooth] GamepadVibration(L={leftMotor}, R={rightMotor})");
+
+            if (durationMs > 0)
+            {
+                await Task.Delay(durationMs);
+                if (ReferenceEquals(_winRtGamepad, gamepad))
+                    gamepad.Vibration = new GamepadVibration();
+            }
             return;
         }
 
-        _winRtGamepad.Vibration = new GamepadVibration
-        {
-            LeftMotor = leftMotor / 255.0,
-            RightMotor = rightMotor / 255.0,
-            LeftTrigger = (leftMotor / 255.0) * 0.5,
-            RightTrigger = (rightMotor / 255.0) * 0.5
-        };
-        Log($"[Bluetooth] GamepadVibration(L={leftMotor}, R={rightMotor})");
-
-        if (durationMs > 0)
-        {
-            await Task.Delay(durationMs);
-            _winRtGamepad.Vibration = new GamepadVibration();
-        }
+        Log("[Bluetooth] 当前蓝牙 HID 通道未暴露标准震动接口。");
     }
 
     public Task SendHeartbeatAsync(bool isTestMode = false) => Task.CompletedTask;
     public Task<string> ReadFirmwareVersionAsync() => Task.FromResult(_state.FirmwareVersion);
     public Task SwitchProfileAsync(int profileIndex) { _state.ActiveProfileIndex = profileIndex; return Task.CompletedTask; }
-    public Task SaveProfileAsync(GamepadProfile profile)
+    public Task<bool> SaveProfileAsync(GamepadProfile profile)
     {
         Log("[Bluetooth] 标准蓝牙手柄不支持私有板载配置写入，当前方案已保存在本地。");
-        return Task.CompletedTask;
+        return Task.FromResult(false);
     }
     public Task ResetProfileAsync(int profileIndex) => Task.CompletedTask;
     public Task ApplySticksAsync(GamepadProfile profile) => Task.CompletedTask;

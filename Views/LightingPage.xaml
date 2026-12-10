@@ -2,27 +2,21 @@
 <Page
     x:Class="OpenPeripheralHub.Views.LightingPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenPeripheralHub.Views">
 
-    <ScrollViewer Padding="28,20,28,28">
-        <StackPanel Spacing="18" MaxWidth="1040" HorizontalAlignment="Stretch">
-            <Grid>
-                <StackPanel Spacing="4">
-                    <TextBlock Text="RGB 灯效与屏幕显示" Style="{StaticResource TitleTextBlockStyle}" />
-                    <TextBlock Text="配置手柄 RGB 灯光模式、色彩、亮度与内置彩屏参数" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="13" />
-                </StackPanel>
-                <Button Content="应用灯效设置" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" CornerRadius="8" Click="ApplyLighting_Click" />
-            </Grid>
+    <ScrollViewer Padding="24,20,24,32" HorizontalScrollMode="Disabled">
+        <StackPanel Spacing="18" MaxWidth="940" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="8">
+                <TextBlock Text="灯效与显示" Style="{StaticResource WorkspaceTitleStyle}" />
+                <Button Content="应用灯效设置" Style="{StaticResource AccentButtonStyle}" Click="ApplyLighting_Click" />
+            </StackPanel>
 
             <InfoBar x:Name="RgbCapabilityInfoBar" IsOpen="False" IsClosable="False" Severity="Informational" />
 
-            <Grid ColumnSpacing="18">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+            <local:ResponsivePair Spacing="14" MinimumColumnWidth="300">
 
-                <Border Grid.Column="0" Style="{StaticResource SurfaceCardStyle}" Padding="16">
+                <Border Style="{StaticResource SurfaceCardStyle}" Padding="16">
                     <StackPanel Spacing="12">
                         <Grid ColumnSpacing="10">
                             <Grid.ColumnDefinitions>
@@ -32,21 +26,21 @@
                             <Border x:Name="ColorPreviewSwatch" Width="28" Height="28" CornerRadius="6" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" />
                             <TextBlock x:Name="ColorHexText" Grid.Column="1" Text="#00B4FF" VerticalAlignment="Center" FontFamily="Consolas" FontWeight="SemiBold" />
                         </Grid>
-                        <ColorPicker x:Name="RgbColorPicker" IsAlphaEnabled="False" IsColorChannelTextInputVisible="True" IsHexInputVisible="True" ColorChanged="RgbColorPicker_ColorChanged" />
+                        <ColorPicker x:Name="RgbColorPicker" IsAlphaEnabled="False" IsColorChannelTextInputVisible="False" IsHexInputVisible="True" ColorChanged="RgbColorPicker_ColorChanged" />
                     </StackPanel>
                 </Border>
 
-                <StackPanel Grid.Column="1" Spacing="16">
+                <StackPanel Spacing="16">
                     <Border Style="{StaticResource SurfaceCardStyle}">
                         <StackPanel Spacing="14">
                             <ToggleSwitch x:Name="LightEnableToggle" Header="启用 RGB 灯光" Toggled="LightOption_Changed" />
                             <ComboBox x:Name="LightModeCombo" Header="灯效模式" HorizontalAlignment="Stretch" SelectionChanged="LightModeCombo_SelectionChanged">
-                                <ComboBoxItem Content="关闭 (Disabled)" />
-                                <ComboBoxItem Content="单色常亮 (Single Color)" />
-                                <ComboBoxItem Content="单色呼吸 (Breathing)" />
-                                <ComboBoxItem Content="彩虹流光 (Rainbow)" />
-                                <ComboBoxItem Content="炫彩渐变 (Colorful)" />
-                                <ComboBoxItem Content="电量指示 (Follow Battery)" />
+                                <ComboBoxItem Content="关闭" />
+                                <ComboBoxItem Content="单色常亮" />
+                                <ComboBoxItem Content="单色呼吸" />
+                                <ComboBoxItem Content="彩虹流光" />
+                                <ComboBoxItem Content="炫彩渐变" />
+                                <ComboBoxItem Content="电量指示" />
                             </ComboBox>
                             <Slider x:Name="BrightnessSlider" Header="灯光亮度 (%)" Minimum="0" Maximum="100" ValueChanged="LightSlider_Changed" />
                             <Slider x:Name="SpeedSlider" Header="灯效速度 (%)" Minimum="0" Maximum="100" ValueChanged="LightSlider_Changed" />
@@ -61,7 +55,7 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-            </Grid>
+            </local:ResponsivePair>
         </StackPanel>
     </ScrollViewer>
 </Page>

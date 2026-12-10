@@ -9,69 +9,50 @@
         <MicaBackdrop Kind="BaseAlt" />
     </Window.SystemBackdrop>
 
-    <Grid x:Name="RootGrid">
+    <Grid x:Name="RootGrid" Background="{ThemeResource WorkspaceBackgroundBrush}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="48" />
+            <RowDefinition Height="44" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Custom Title Bar -->
-        <Grid x:Name="AppTitleBar" Grid.Row="0" Padding="14,0,148,0" ColumnSpacing="10">
+        <Grid Padding="14,0,144,0" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-
-            <Border Grid.Column="0" Width="28" Height="28" CornerRadius="7" VerticalAlignment="Center"
-                    Background="{ThemeResource AccentFillColorDefaultBrush}">
-                <FontIcon Glyph="&#xE7FC;" FontSize="14" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
-
-            <TextBlock Grid.Column="1" Text="OpenPeripheralHub" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
-
-            <Border Grid.Column="2" CornerRadius="6" Padding="6,2" VerticalAlignment="Center"
-                    Background="{ThemeResource SubtleFillColorSecondaryBrush}">
-                <TextBlock Text="WinUI 3" FontSize="10.5" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            </Border>
-
-            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="14" Padding="10,4"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#FF10893E" VerticalAlignment="Center" />
-                        <TextBlock x:Name="DeviceBadgeText" Text="正在扫描设备..." Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Border>
-                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="14" Padding="10,4"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                        <FontIcon Glyph="&#xE83F;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                        <TextBlock x:Name="BatteryBadgeText" Text="--%" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Border>
-            </StackPanel>
+            <Grid x:Name="TitleBarDragRegion" Background="Transparent">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Border Width="26" Height="26" CornerRadius="7" Background="{ThemeResource AccentFillColorDefaultBrush}">
+                        <FontIcon Glyph="&#xE7FC;" FontSize="14" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                    </Border>
+                    <TextBlock Text="OpenPeripheralHub" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+            <Button x:Name="ThemeToggleButton" Grid.Column="1" Width="30" Height="30" Padding="0"
+                    Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                    ToolTipService.ToolTip="切换浅色或深色主题" AutomationProperties.Name="切换主题"
+                    Click="ThemeToggleButton_Click">
+                <FontIcon x:Name="ThemeToggleIcon" Glyph="&#xE793;" FontSize="14" />
+            </Button>
         </Grid>
-
-        <!-- Main Navigation Shell -->
         <NavigationView
             x:Name="NavView"
             Grid.Row="1"
             IsBackButtonVisible="Collapsed"
             IsSettingsVisible="False"
-            PaneDisplayMode="Left"
-            OpenPaneLength="242"
+            PaneDisplayMode="Auto"
+            CompactModeThresholdWidth="620"
+            ExpandedModeThresholdWidth="940"
+            OpenPaneLength="212"
             SelectionChanged="NavView_SelectionChanged">
 
             <NavigationView.MenuItems>
-                <NavigationViewItem Content="外设主页" Tag="Home">
+                <NavigationViewItem Content="外设" Tag="Home">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE80F;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
 
                 <NavigationViewItemSeparator />
-                <NavigationViewItemHeader Content="外设分类" />
+                <NavigationViewItemHeader Content="设备管理" />
 
                 <NavigationViewItem x:Name="GamepadGroupNav" Content="游戏手柄" Tag="GamepadGroup" IsExpanded="True" SelectsOnInvoked="False">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE7FC;" /></NavigationViewItem.Icon>
@@ -103,55 +84,30 @@
                 <NavigationViewItem Content="蓝牙外设" Tag="Home:Bluetooth">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE702;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="键盘与鼠标" Tag="Home:Input">
+                <NavigationViewItem Content="键盘与鼠标" Tag="InputConfig">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE962;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
 
                 <NavigationViewItemSeparator />
-                <NavigationViewItemHeader Content="通用模块" />
+                <NavigationViewItemHeader Content="工具" />
 
-                <NavigationViewItem Content="灯效与显示 (RGB)" Tag="Lighting">
+                <NavigationViewItem Content="灯效与显示" Tag="Lighting">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE790;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="诊断与固件 (DFU)" Tag="DiagnosticsDfu">
+                <NavigationViewItem Content="诊断与固件" Tag="DiagnosticsDfu">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE90F;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
 
-            <NavigationView.PaneFooter>
-                <StackPanel Padding="12,8,12,14" Spacing="8">
-                    <Button x:Name="SaveToHardwareButton" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" Click="SaveToHardwareButton_Click">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <FontIcon Glyph="&#xE74E;" FontSize="14" />
-                            <TextBlock Text="同步配置到设备" />
-                        </StackPanel>
-                    </Button>
-                    <Grid ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Button x:Name="RescanButton" Grid.Column="0" HorizontalAlignment="Stretch" Click="RescanButton_Click">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <FontIcon Glyph="&#xE72C;" FontSize="13" />
-                                <TextBlock Text="扫描外设" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="ThemeToggleButton" Grid.Column="1" ToolTipService.ToolTip="切换深色 / 浅色主题" Click="ThemeToggleButton_Click">
-                            <FontIcon x:Name="ThemeToggleIcon" Glyph="&#xE793;" FontSize="14" />
-                        </Button>
-                    </Grid>
-                </StackPanel>
-            </NavigationView.PaneFooter>
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem Content="关于" Tag="About">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE946;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.FooterMenuItems>
 
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <Frame x:Name="ContentFrame" Grid.Row="0" />
-                <InfoBar x:Name="StatusToast" Grid.Row="1" IsOpen="False" Margin="20,0,20,14" />
-            </Grid>
+            <Frame x:Name="ContentFrame" Background="{ThemeResource WorkspaceContentBrush}" />
         </NavigationView>
+        <InfoBar x:Name="StatusToast" Grid.Row="1" Canvas.ZIndex="10" IsOpen="False"
+                 Margin="12,12,16,12" MaxWidth="420" VerticalAlignment="Top" HorizontalAlignment="Right" />
     </Grid>
 </Window>

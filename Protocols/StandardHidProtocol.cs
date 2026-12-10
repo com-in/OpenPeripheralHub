@@ -21,6 +21,7 @@ public sealed class StandardHidProtocol : IGamepadProtocol
     public string DevicePath => _transport.Info.DevicePath;
     public bool IsConnected => _transport.IsOpen;
     public bool SupportsHardwareConfig => true;
+    public int FailedWriteCount => _transport.FailedWriteCount;
 
     public event Action<GamepadLiveState>? StateUpdated;
     public event Action<string>? PacketLogged;
@@ -71,13 +72,15 @@ public sealed class StandardHidProtocol : IGamepadProtocol
 
     public Task SwitchProfileAsync(int profileIndex)
     {
-        byte target = (byte)(profileIndex == 4 ? ShiftProfileNumber : profileIndex);
+        byte target = GetHardwareProfileNumber(profileIndex);
         _state.ActiveProfileIndex = profileIndex;
         return SendRawAsync(new byte[] { ReportIdCmd, 0x07, target }, $"SwitchProfile({target})");
     }
 
-    public async Task SaveProfileAsync(GamepadProfile profile)
+    public async Task<bool> SaveProfileAsync(GamepadProfile profile)
     {
+        if (!IsConnected) return false;
+        int failures = _transport.FailedWriteCount;
         await ApplySticksAsync(profile);
         await ApplyTriggersAsync(profile);
         await ApplyMotorsAsync(profile);
@@ -95,18 +98,20 @@ public sealed class StandardHidProtocol : IGamepadProtocol
             (byte)(profile.SwapDpadToLeftStick ? 1 : 0)
         }, "WriteGlobalHardwareParams");
         await SendRawAsync(new byte[] { ReportIdCmd, 0x02, 0x01 }, "SaveAndCommitProfile");
+        return IsConnected && failures == _transport.FailedWriteCount;
     }
 
     public Task ResetProfileAsync(int profileIndex)
     {
         byte[] emptyName = new byte[32];
-        return WriteProfileChunkedAsync((byte)profileIndex, 0, emptyName, $"ResetProfile({profileIndex})");
+        return WriteProfileChunkedAsync(GetHardwareProfileNumber(profileIndex), 0, emptyName, $"ResetProfile({profileIndex})");
     }
 
     public async Task ApplySticksAsync(GamepadProfile profile)
     {
-        await WriteProfileChunkedAsync((byte)profile.ProfileIndex, 0x0180, EncodeStickBlock(profile.LeftStick), "WriteLeftStick");
-        await WriteProfileChunkedAsync((byte)profile.ProfileIndex, 0x01A4, EncodeStickBlock(profile.RightStick), "WriteRightStick");
+        byte slot = GetHardwareProfileNumber(profile.ProfileIndex);
+        await WriteProfileChunkedAsync(slot, 0x0180, EncodeStickBlock(profile.LeftStick), "WriteLeftStick");
+        await WriteProfileChunkedAsync(slot, 0x01A4, EncodeStickBlock(profile.RightStick), "WriteRightStick");
     }
 
     public async Task ApplyTriggersAsync(GamepadProfile profile)
@@ -120,7 +125,7 @@ public sealed class StandardHidProtocol : IGamepadProtocol
         data[17] = (byte)Math.Clamp(profile.RightTrigger.MaxDeadzone, 50, 100);
         data[18] = (byte)(profile.RightTrigger.HairTrigger ? 1 : 0);
         data[19] = (byte)profile.RightTrigger.TriggerVibrationMode;
-        await WriteProfileChunkedAsync((byte)profile.ProfileIndex, 0x01C8, data, "WriteTriggers");
+        await WriteProfileChunkedAsync(GetHardwareProfileNumber(profile.ProfileIndex), 0x01C8, data, "WriteTriggers");
     }
 
     public Task ApplyMotorsAsync(GamepadProfile profile)
@@ -134,7 +139,7 @@ public sealed class StandardHidProtocol : IGamepadProtocol
             (byte)profile.LeftTrigger.TriggerVibrationMode,
             (byte)profile.RightTrigger.TriggerVibrationMode
         };
-        return WriteProfileChunkedAsync((byte)profile.ProfileIndex, 0x01E8, data, "WriteMotors");
+        return WriteProfileChunkedAsync(GetHardwareProfileNumber(profile.ProfileIndex), 0x01E8, data, "WriteMotors");
     }
 
     public async Task TestVibrationAsync(byte leftMotor, byte rightMotor, int durationMs = 600)
@@ -175,7 +180,7 @@ public sealed class StandardHidProtocol : IGamepadProtocol
             buf[i * 7 + 2] = (byte)Math.Clamp(m.TurboHz, 0, 30);
             buf[i * 7 + 3] = (byte)(m.ToggleOnPress ? 1 : 0);
         }
-        return WriteProfileChunkedAsync((byte)profile.ProfileIndex, 0x0040, buf, "WriteKeyMappings");
+        return WriteProfileChunkedAsync(GetHardwareProfileNumber(profile.ProfileIndex), 0x0040, buf, "WriteKeyMappings");
     }
 
     public Task ApplyMotionAsync(GamepadProfile profile)
@@ -186,7 +191,7 @@ public sealed class StandardHidProtocol : IGamepadProtocol
         data[2] = (byte)Math.Clamp(profile.Motion.Deadzone, 0, 30);
         data[3] = (byte)(profile.Motion.InvertHorizontal ? 1 : 0);
         data[4] = (byte)(profile.Motion.InvertVertical ? 1 : 0);
-        return WriteProfileChunkedAsync((byte)profile.ProfileIndex, 0x0200, data, "WriteMotionSensor");
+        return WriteProfileChunkedAsync(GetHardwareProfileNumber(profile.ProfileIndex), 0x0200, data, "WriteMotionSensor");
     }
 
     public Task ApplyReportRateAsync(int reportRateHz)
@@ -239,6 +244,9 @@ public sealed class StandardHidProtocol : IGamepadProtocol
         return buf;
     }
 
+    private static byte GetHardwareProfileNumber(int index) =>
+        (byte)(index == 4 ? ShiftProfileNumber : index);
+
     private async Task WriteProfileChunkedAsync(byte profileId, int baseOffset, byte[] data, string tag)
     {
         int offset = 0;
@@ -261,8 +269,11 @@ public sealed class StandardHidProtocol : IGamepadProtocol
 
     private async Task SendRawAsync(byte[] packet, string label)
     {
-        Log($"[TX 0x0F] {label}: {BitConverter.ToString(packet, 0, Math.Min(packet.Length, 16))}");
-        await _transport.WriteReportAsync(packet);
+        if (!label.StartsWith("Heartbeat(test=False)", StringComparison.Ordinal))
+            Log($"[TX 0x0F] {label}: {BitConverter.ToString(packet, 0, Math.Min(packet.Length, 16))}");
+        bool ok = await _transport.WriteReportAsync(packet);
+        if (!ok)
+            Log($"[ERR 0x0F] {label} 写入失败: {_transport.LastError ?? "设备未打开"}");
     }
 
     private void OnReportReceived(byte[] data)
@@ -272,7 +283,7 @@ public sealed class StandardHidProtocol : IGamepadProtocol
         if (data[0] == ReportIdGamepadState && data.Length >= 54)
         {
             _state.ChargeState = data[35];
-            _state.BatteryLevel = data[36];
+            _state.BatteryLevel = data[36] <= 100 ? data[36] : -1;
             _state.ActiveProfileIndex = data[37];
             _state.IsMacroRecording = (data[53] & 0x03) != 0;
             _state.MacroRecordKey = (data[53] & 0x10) != 0 ? "M1 (L4)" : (data[53] & 0x20) != 0 ? "M2 (R4)" : "";

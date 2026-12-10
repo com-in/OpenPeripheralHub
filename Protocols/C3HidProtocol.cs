@@ -58,6 +58,7 @@ public sealed class C3HidProtocol : IGamepadProtocol
     public string DevicePath => _transport.Info.DevicePath;
     public bool IsConnected => _transport.IsOpen;
     public bool SupportsHardwareConfig => true;
+    public int FailedWriteCount => _transport.FailedWriteCount;
 
     public event Action<GamepadLiveState>? StateUpdated;
     public event Action<string>? PacketLogged;
@@ -133,8 +134,10 @@ public sealed class C3HidProtocol : IGamepadProtocol
         return SendFrameAsync(C3Command.ProfileSwitch, C3Action.Write, new byte[] { (byte)profileIndex });
     }
 
-    public async Task SaveProfileAsync(GamepadProfile profile)
+    public async Task<bool> SaveProfileAsync(GamepadProfile profile)
     {
+        if (!IsConnected) return false;
+        int failures = _transport.FailedWriteCount;
         await ApplySticksAsync(profile);
         await ApplyTriggersAsync(profile);
         await ApplyMotorsAsync(profile);
@@ -149,6 +152,7 @@ public sealed class C3HidProtocol : IGamepadProtocol
         });
         await SendFrameAsync(C3Command.DpadDiagonalLock, C3Action.Write, new byte[] { (byte)(profile.DpadDiagonalLock ? 1 : 0) });
         await SendFrameAsync(C3Command.DpadStickSwap, C3Action.Write, new byte[] { (byte)(profile.SwapDpadToLeftStick ? 1 : 0) });
+        return IsConnected && failures == _transport.FailedWriteCount;
     }
 
     public Task ResetProfileAsync(int profileIndex) =>
@@ -274,8 +278,12 @@ public sealed class C3HidProtocol : IGamepadProtocol
     private async Task SendFrameAsync(C3Command cmd, C3Action action, byte[]? payload = null)
     {
         byte[] frame = EncodeFrame(cmd, action, payload);
-        Log($"[TX C3] {cmd}.{action} ({frame[3]}B): {BitConverter.ToString(frame, 1, Math.Min((int)frame[3], 16))}");
-        await _transport.WriteReportAsync(frame);
+        bool quietHeartbeat = cmd == C3Command.Heartbeat && (payload == null || payload.Length == 0 || payload[0] == 0);
+        if (!quietHeartbeat)
+            Log($"[TX C3] {cmd}.{action} ({frame[3]}B): {BitConverter.ToString(frame, 1, Math.Min((int)frame[3], 16))}");
+        bool ok = await _transport.WriteReportAsync(frame);
+        if (!ok)
+            Log($"[ERR C3] {cmd}.{action} 写入失败: {_transport.LastError ?? "设备未打开"}");
     }
 
     private void OnReportReceived(byte[] raw)
@@ -303,7 +311,12 @@ public sealed class C3HidProtocol : IGamepadProtocol
         else if (cmd == (byte)C3Command.BaseInfo && len >= 8)
         {
             _state.FirmwareVersion = $"v{raw[offset + 3]}.{raw[offset + 4]}.{raw[offset + 5]}";
+            Log($"[RX C3] BaseInfo FW={_state.FirmwareVersion}");
             StateUpdated?.Invoke(_state.Clone());
+        }
+        else
+        {
+            Log($"[RX C3] Cmd=0x{cmd:X2} Len={len}: {BitConverter.ToString(raw, offset, Math.Min((int)len, 16))}");
         }
     }
 

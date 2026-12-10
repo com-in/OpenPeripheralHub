@@ -1,13 +1,9 @@
 using System;
 using System.Linq;
-using Microsoft.UI;
-using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
-using Microsoft.UI.Xaml.Shapes;
 using OpenPeripheralHub.Models;
 using Windows.System;
 
@@ -17,10 +13,18 @@ public sealed partial class HomePage : Page
 {
     private string _currentFilter = "All";
     private string _searchQuery = "";
+    private bool _deviceActionInProgress;
 
     public HomePage()
     {
         InitializeComponent();
+        ToolsGrid.SizeChanged += (_, args) =>
+        {
+            bool compact = args.NewSize.Width < 460;
+            ToolsColumn.Width = compact ? new GridLength(0) : GridLength.Auto;
+            Grid.SetRow(InventoryActions, compact ? 1 : 0);
+            Grid.SetColumn(InventoryActions, compact ? 0 : 1);
+        };
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -47,19 +51,17 @@ public sealed partial class HomePage : Page
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         App.DeviceManager.PeripheralsChanged += OnPeripheralsChanged;
-        App.DeviceManager.ActiveDeviceChanged += OnPeripheralsChanged;
         RenderPeripherals();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         App.DeviceManager.PeripheralsChanged -= OnPeripheralsChanged;
-        App.DeviceManager.ActiveDeviceChanged -= OnPeripheralsChanged;
     }
 
     private void OnPeripheralsChanged()
     {
-        DispatcherQueue.TryEnqueue(RenderPeripherals);
+        DispatcherQueue?.TryEnqueue(RenderPeripherals);
     }
 
     private void RenderPeripherals()
@@ -70,18 +72,12 @@ public sealed partial class HomePage : Page
         int btCount = all.Count(p => p.IsBluetooth);
         int inputCount = all.Count(p => p.Category is PeripheralCategory.Keyboard or PeripheralCategory.Mouse);
 
-        StatTotalText.Text = totalCount.ToString();
-        StatGamepadText.Text = gamepadCount.ToString();
-        StatBluetoothText.Text = btCount.ToString();
-        StatInputText.Text = inputCount.ToString();
-
-        FilterAllBtn.Content = $"全部外设 ({totalCount})";
+        FilterAllBtn.Content = $"全部 ({totalCount})";
         FilterGamepadBtn.Content = $"手柄 ({gamepadCount})";
-        FilterBluetoothBtn.Content = $"蓝牙设备 ({btCount})";
-        FilterOtherBtn.Content = $"键盘与鼠标 ({inputCount})";
+        FilterBluetoothBtn.Content = $"蓝牙 ({btCount})";
+        FilterOtherBtn.Content = $"键鼠 ({inputCount})";
 
-        string activeName = App.DeviceManager.ActiveDevice?.Descriptor.DisplayName ?? "未选择";
-        SummaryText.Text = $"统一管理有线、2.4G 无线与蓝牙外设 · 当前激活：{activeName}";
+        SummaryText.Text = $"已发现 {totalCount} 台 · {all.Count(p => p.IsConnected)} 台已连接";
 
         var filtered = _currentFilter switch
         {
@@ -110,307 +106,189 @@ public sealed partial class HomePage : Page
         }
 
         EmptyStateCard.Visibility = result.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyTitle.Text = totalCount == 0 ? "暂无外设" : "没有匹配的外设";
+        EmptyHint.Text = totalCount == 0
+            ? "连接 USB 设备后刷新，或使用「添加外设」配对蓝牙手柄。"
+            : "试试其他分类，或清除搜索词。";
     }
 
     private Border BuildPeripheralCard(PeripheralItem item)
     {
-        var normalBorder = item.IsActive
-            ? (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"]
-            : (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
-
+        bool selected = item.IsActive && item.IsConnected;
         var card = new Border
         {
-            Width = 360,
-            MinHeight = 196,
-            CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(20),
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-            BorderThickness = new Thickness(item.IsActive ? 2 : 1),
-            BorderBrush = normalBorder
+            Style = (Style)Application.Current.Resources["SurfaceCardStyle"],
+            Padding = new Thickness(16, 12, 16, 12)
         };
+        var row = new Grid { ColumnSpacing = 12, RowSpacing = 10 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var actionColumn = new ColumnDefinition { Width = GridLength.Auto };
+        row.ColumnDefinitions.Add(actionColumn);
+        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        card.PointerEntered += (_, _) =>
+        var icon = new Border
         {
-            if (!item.IsActive)
-                card.BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+            Width = 42,
+            Height = 42,
+            Style = (Style)Application.Current.Resources[selected ? "SelectedDeviceIconStyle" : "DeviceIconStyle"],
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new FontIcon { Glyph = item.CategoryIconGlyph, FontSize = 19 }
         };
-        card.PointerExited += (_, _) =>
-        {
-            if (!item.IsActive)
-                card.BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
-        };
+        row.Children.Add(icon);
 
-        var root = new Grid { RowSpacing = 14 };
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        // Row 0: Icon + Title + Status Pill
-        var header = new Grid { ColumnSpacing = 12 };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var iconContainer = new Border
-        {
-            Width = 46,
-            Height = 46,
-            CornerRadius = new CornerRadius(10),
-            Background = item.IsBluetooth
-                ? new SolidColorBrush(ColorHelper.FromArgb(34, 0, 120, 215))
-                : item.IsActive
-                    ? new SolidColorBrush(ColorHelper.FromArgb(36, 0, 153, 188))
-                    : (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"]
-        };
-        iconContainer.Child = new FontIcon
-        {
-            Glyph = item.CategoryIconGlyph,
-            FontSize = 21,
-            Foreground = item.IsBluetooth
-                ? new SolidColorBrush(ColorHelper.FromArgb(255, 0, 120, 215))
-                : (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"]
-        };
-        Grid.SetColumn(iconContainer, 0);
-        header.Children.Add(iconContainer);
-
-        var titleStack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        titleStack.Children.Add(new TextBlock
+        var identity = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
+        var name = new TextBlock
         {
             Text = item.Name,
-            FontWeight = FontWeights.SemiBold,
-            FontSize = 15,
+            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
             TextTrimming = TextTrimming.CharacterEllipsis
-        });
-        titleStack.Children.Add(new TextBlock
+        };
+        ToolTipService.SetToolTip(name, item.Name);
+        identity.Children.Add(name);
+
+        string status = selected ? "已选中" : item.StatusText;
+        string details = $"{item.ConnectionBadge}  ·  {status}";
+        if (item.BatteryPercent.HasValue || item.BatteryBand.HasValue)
+            details += $"  ·  {item.BatteryText}";
+        var metadata = new TextBlock
         {
-            Text = item.Subtitle,
+            Style = (Style)Application.Current.Resources["WorkspaceDescriptionStyle"],
+            Text = details,
             FontSize = 12,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            TextTrimming = TextTrimming.CharacterEllipsis
-        });
-        Grid.SetColumn(titleStack, 1);
-        header.Children.Add(titleStack);
-
-        var dotColor = item.IsConnected
-            ? ColorHelper.FromArgb(255, 16, 137, 62)
-            : ColorHelper.FromArgb(255, 196, 127, 23);
-
-        var statusContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
-        statusContent.Children.Add(new Ellipse
-        {
-            Width = 6,
-            Height = 6,
-            Fill = new SolidColorBrush(dotColor),
-            VerticalAlignment = VerticalAlignment.Center
-        });
-        statusContent.Children.Add(new TextBlock
-        {
-            Text = item.StatusText,
-            FontSize = 11,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = new SolidColorBrush(dotColor)
-        });
-
-        var statusBadge = new Border
-        {
-            CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(9, 4, 9, 4),
-            VerticalAlignment = VerticalAlignment.Top,
-            Background = item.IsConnected
-                ? new SolidColorBrush(ColorHelper.FromArgb(28, 16, 137, 62))
-                : new SolidColorBrush(ColorHelper.FromArgb(28, 196, 127, 23)),
-            Child = statusContent
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            TextWrapping = TextWrapping.NoWrap
         };
-        Grid.SetColumn(statusBadge, 2);
-        header.Children.Add(statusBadge);
+        ToolTipService.SetToolTip(metadata, $"{details}\n{item.ProtocolBadge}\n{item.AddressOrIds}");
+        identity.Children.Add(metadata);
+        Grid.SetColumn(identity, 1);
+        row.Children.Add(identity);
 
-        Grid.SetRow(header, 0);
-        root.Children.Add(header);
-
-        // Row 1: Tags + Battery bar + Address
-        var metaStack = new StackPanel { Spacing = 8 };
-        var tagsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-
-        string connGlyph = item.ConnectionMode switch
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        if (item.GamepadProtocol is { } protocol)
         {
-            ConnectionMode.Bluetooth => "\uE702",
-            ConnectionMode.Wireless => "\uE701",
-            ConnectionMode.Wired => "\uE88E",
-            _ => ""
-        };
-        tagsRow.Children.Add(BuildMiniTag(item.ConnectionBadge, connGlyph));
-        if (!string.IsNullOrWhiteSpace(item.ProtocolBadge))
-            tagsRow.Children.Add(BuildMiniTag(item.ProtocolBadge));
-
-        metaStack.Children.Add(tagsRow);
-
-        if (item.BatteryPercent.HasValue)
-        {
-            int pct = Math.Clamp(item.BatteryPercent.Value, 0, 100);
-            var batRow = new Grid { ColumnSpacing = 8 };
-            batRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            batRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            batRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            batRow.Children.Add(new FontIcon
+            if (!selected)
             {
-                Glyph = "\uE83F",
-                FontSize = 12,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
-            });
+                var select = CreateDeviceButton(item.IsConnected ? "选中" : "连接", item.Name, "\uE73E");
+                select.Click += async (_, _) => await UseGamepadAsync(select, item, configure: false, vibrate: false);
+                actions.Children.Add(select);
+            }
 
-            var bar = new ProgressBar
-            {
-                Value = pct,
-                Maximum = 100,
-                Height = 6,
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = pct > 50
-                    ? new SolidColorBrush(ColorHelper.FromArgb(255, 16, 137, 62))
-                    : pct > 20
-                        ? new SolidColorBrush(ColorHelper.FromArgb(255, 202, 138, 4))
-                        : new SolidColorBrush(ColorHelper.FromArgb(255, 220, 38, 38))
-            };
-            Grid.SetColumn(bar, 1);
-            batRow.Children.Add(bar);
+            var configure = CreateDeviceButton(protocol.SupportsHardwareConfig ? "配置" : "本地方案",
+                item.Name, "\uE713", accent: selected);
+            configure.Click += async (_, _) => await UseGamepadAsync(configure, item, configure: true, vibrate: false);
+            actions.Children.Add(configure);
 
-            var batText = new TextBlock
-            {
-                Text = $"{pct}%",
-                FontSize = 11.5,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
-            };
-            Grid.SetColumn(batText, 2);
-            batRow.Children.Add(batText);
-
-            metaStack.Children.Add(batRow);
-        }
-
-        metaStack.Children.Add(new TextBlock
-        {
-            Text = item.AddressOrIds,
-            FontSize = 11.5,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            TextTrimming = TextTrimming.CharacterEllipsis
-        });
-
-        Grid.SetRow(metaStack, 1);
-        root.Children.Add(metaStack);
-
-        // Row 2: Action buttons
-        var actionsGrid = new Grid { ColumnSpacing = 8 };
-        actionsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        actionsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var leftActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-
-        if (item.GamepadProtocol != null)
-        {
-            var configBtn = new Button
-            {
-                CornerRadius = new CornerRadius(7),
-                Content = BuildButtonContent(item.IsActive ? "\uE713" : "\uE7FC", item.IsActive ? "进入配置" : "激活并配置")
-            };
-            if (!item.IsActive)
-                configBtn.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
-
-            configBtn.Click += async (_, _) =>
-            {
-                await App.DeviceManager.SelectDeviceAsync(item.GamepadProtocol);
-                App.MainWindowInstance?.NavigateToTag("Dashboard");
-            };
-            leftActions.Children.Add(configBtn);
-
-            var rumbleBtn = new Button
-            {
-                CornerRadius = new CornerRadius(7),
-                Content = BuildButtonContent("\uE91B", "震动")
-            };
-            rumbleBtn.Click += async (_, _) =>
-            {
-                if (App.DeviceManager.ActiveDevice != item.GamepadProtocol)
-                    await App.DeviceManager.SelectDeviceAsync(item.GamepadProtocol);
-                await item.GamepadProtocol.TestVibrationAsync(160, 160, 350);
-                App.MainWindowInstance?.ShowToast("震动测试", $"已向 {item.Name} 发送震动指令。", InfoBarSeverity.Informational);
-            };
-            leftActions.Children.Add(rumbleBtn);
+            var vibrate = CreateDeviceButton("震动测试", item.Name, "\uE91B", iconOnly: true);
+            vibrate.Click += async (_, _) => await UseGamepadAsync(vibrate, item, configure: false, vibrate: true);
+            actions.Children.Add(vibrate);
         }
         else if (item.IsPairedBluetoothOnly && !string.IsNullOrEmpty(item.BluetoothDeviceId))
         {
-            var connectBtn = new Button
-            {
-                CornerRadius = new CornerRadius(7),
-                Style = (Style)Application.Current.Resources["AccentButtonStyle"],
-                Content = BuildButtonContent("\uE702", "连接蓝牙手柄")
-            };
-            connectBtn.Click += async (_, _) =>
-            {
-                connectBtn.IsEnabled = false;
-                connectBtn.Content = "连接中...";
-                bool isBle = item.ProtocolBadge.Contains("LE", StringComparison.OrdinalIgnoreCase);
-                bool ok = await App.DeviceManager.BluetoothDiscovery.TryWakeOrConnectAsync(item.BluetoothDeviceId, isBle);
-                if (ok)
-                {
-                    await App.DeviceManager.ScanAndConnectAsync();
-                    App.MainWindowInstance?.ShowToast("蓝牙已连接", $"{item.Name} 已连接并就绪。", InfoBarSeverity.Success);
-                }
-                else
-                {
-                    App.MainWindowInstance?.ShowToast(
-                        "请唤醒蓝牙手柄",
-                        $"请按下 {item.Name} 的电源/Home 键唤醒设备，随后点击“刷新扫描”。",
-                        InfoBarSeverity.Warning);
-                    connectBtn.Content = BuildButtonContent("\uE702", "连接蓝牙手柄");
-                    connectBtn.IsEnabled = true;
-                }
-            };
-            leftActions.Children.Add(connectBtn);
+            var connect = CreateDeviceButton("连接", item.Name, "\uE702");
+            connect.Click += async (_, _) => await ConnectBluetoothAsync(connect, item);
+            actions.Children.Add(connect);
         }
         else
         {
-            leftActions.Children.Add(new TextBlock
-            {
-                Text = "已由系统 HID 驱动就绪",
-                FontSize = 12,
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
-            });
+            var configure = CreateDeviceButton("配置", item.Name, "\uE713");
+            configure.Click += (_, _) => App.MainWindowInstance?.NavigateToInputConfig(item);
+            actions.Children.Add(configure);
         }
 
-        Grid.SetColumn(leftActions, 0);
-        actionsGrid.Children.Add(leftActions);
-
-        Grid.SetRow(actionsGrid, 2);
-        root.Children.Add(actionsGrid);
-
-        card.Child = root;
+        Grid.SetColumn(actions, 2);
+        row.Children.Add(actions);
+        card.Child = row;
+        card.SizeChanged += (_, args) =>
+        {
+            bool compact = args.NewSize.Width < 460;
+            actionColumn.Width = compact ? new GridLength(0) : GridLength.Auto;
+            Grid.SetRow(actions, compact ? 1 : 0);
+            Grid.SetColumn(actions, compact ? 1 : 2);
+        };
         return card;
     }
 
-    private static StackPanel BuildButtonContent(string glyph, string label)
+    private static Button CreateDeviceButton(string label, string name, string glyph, bool accent = false, bool iconOnly = false)
     {
-        var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        sp.Children.Add(new FontIcon { Glyph = glyph, FontSize = 13 });
-        sp.Children.Add(new TextBlock { Text = label, FontSize = 12.5 });
-        return sp;
+        var icon = new FontIcon { Glyph = glyph, FontSize = 13 };
+        var button = new Button { CornerRadius = new CornerRadius(7), Content = icon };
+        if (!iconOnly)
+        {
+            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            content.Children.Add(icon);
+            content.Children.Add(new TextBlock { Text = label });
+            button.Content = content;
+        }
+        if (accent)
+            button.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"{label} {name}");
+        ToolTipService.SetToolTip(button, label);
+        return button;
     }
 
-    private static Border BuildMiniTag(string text, string? iconGlyph = null)
+    private async Task ConnectBluetoothAsync(Button button, PeripheralItem item)
     {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        if (!string.IsNullOrEmpty(iconGlyph))
+        if (_deviceActionInProgress || item.BluetoothDeviceId is not { Length: > 0 } id) return;
+        _deviceActionInProgress = true;
+        button.IsEnabled = false;
+        try
         {
-            panel.Children.Add(new FontIcon { Glyph = iconGlyph, FontSize = 11 });
+            var manager = App.DeviceManager;
+            bool isBle = item.ProtocolBadge.Contains("LE", StringComparison.OrdinalIgnoreCase);
+            if (await manager.BluetoothDiscovery.TryWakeOrConnectAsync(id, isBle))
+            {
+                await manager.ScanAndConnectAsync();
+                var device = manager.AllPeripherals.FirstOrDefault(p => p.BluetoothDeviceId == id)?.GamepadProtocol;
+                if (device != null && await manager.SelectDeviceAsync(device))
+                {
+                    App.MainWindowInstance?.ShowToast("蓝牙已连接", $"{item.Name} 已选中。", InfoBarSeverity.Success);
+                    return;
+                }
+            }
+            App.MainWindowInstance?.ShowToast("未能选中蓝牙手柄", $"请唤醒 {item.Name}，然后刷新扫描。", InfoBarSeverity.Warning);
         }
-        panel.Children.Add(new TextBlock { Text = text, FontSize = 11 });
-
-        return new Border
+        finally
         {
-            CornerRadius = new CornerRadius(5),
-            Padding = new Thickness(7, 3, 7, 3),
-            Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
-            Child = panel
-        };
+            _deviceActionInProgress = false;
+            button.IsEnabled = true;
+        }
+    }
+
+
+    private async Task UseGamepadAsync(Button button, PeripheralItem item, bool configure, bool vibrate)
+    {
+        if (_deviceActionInProgress || item.GamepadProtocol is not { } requested) return;
+        _deviceActionInProgress = true;
+        button.IsEnabled = false;
+        try
+        {
+            var manager = App.DeviceManager;
+            if (!await manager.SelectDeviceAsync(requested) ||
+                manager.ActiveDevice is not { IsConnected: true } active ||
+                !string.Equals(active.DevicePath, requested.DevicePath, StringComparison.OrdinalIgnoreCase))
+            {
+                App.MainWindowInstance?.ShowToast("设备连接失败", $"无法选中 {item.Name}，请检查连接状态。", InfoBarSeverity.Error);
+                return;
+            }
+
+            if (configure && IsLoaded)
+                App.MainWindowInstance?.NavigateToTag("Dashboard");
+            else if (vibrate)
+                await active.TestVibrationAsync(160, 160, 350);
+            else if (!configure)
+                App.MainWindowInstance?.ShowToast("已切换设备", $"当前激活：{item.Name}", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            App.MainWindowInstance?.ShowToast("设备操作失败", ex.Message, InfoBarSeverity.Error);
+        }
+        finally
+        {
+            button.IsEnabled = true;
+            _deviceActionInProgress = false;
+        }
     }
 
     private void FilterButton_Click(object sender, RoutedEventArgs e)

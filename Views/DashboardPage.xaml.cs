@@ -10,6 +10,7 @@ namespace OpenPeripheralHub.Views;
 public sealed partial class DashboardPage : Page
 {
     private bool _loading = true;
+    private bool _syncing;
 
     public DashboardPage()
     {
@@ -21,15 +22,19 @@ public sealed partial class DashboardPage : Page
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         App.DeviceManager.ActiveDeviceChanged += OnActiveDeviceChanged;
+        App.DeviceManager.ActiveProfileChanged += BindData;
+        App.DeviceManager.LiveStateUpdated += UpdateBattery;
         BindData();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         App.DeviceManager.ActiveDeviceChanged -= OnActiveDeviceChanged;
+        App.DeviceManager.ActiveProfileChanged -= BindData;
+        App.DeviceManager.LiveStateUpdated -= UpdateBattery;
     }
 
-    private void OnActiveDeviceChanged() => DispatcherQueue.TryEnqueue(BindData);
+    private void OnActiveDeviceChanged() => BindData();
 
     private void BindData()
     {
@@ -37,13 +42,21 @@ public sealed partial class DashboardPage : Page
         var dev = App.DeviceManager.ActiveDevice;
         var state = App.DeviceManager.LatestState;
         var profile = App.DeviceManager.ActiveProfile;
+        bool canWriteHardware = dev is { IsConnected: true, SupportsHardwareConfig: true };
+        SyncProfileButton.Visibility = canWriteHardware ? Visibility.Visible : Visibility.Collapsed;
+        SyncProfileButton.IsEnabled = canWriteHardware && !_syncing;
+        HardwareSettingsCard.Visibility = canWriteHardware ? Visibility.Visible : Visibility.Collapsed;
+        ProfileModeText.Text = canWriteHardware
+            ? "方案保存在本机，可同步到手柄。"
+            : "本地方案可用于应用内调校与诊断。当前通道不支持板载写入。";
 
         if (dev != null)
         {
             var d = dev.Descriptor;
             DeviceNameText.Text = d.DisplayName;
             DeviceMetaText.Text = $"VID: 0x{d.VendorId:X4} · PID: 0x{d.ProductId:X4} · UsagePage: 0x{d.UsagePage:X4} · 协议: {d.Protocol}";
-            FirmwareText.Text = $"固件版本: {state.FirmwareVersion} · 地址: {state.MacAddress} · 连接方式: {d.Mode}";
+            FirmwareText.Text = string.IsNullOrWhiteSpace(state.FirmwareVersion)
+                ? $"连接方式：{d.Mode}" : $"{state.FirmwareVersion} · {d.Mode}";
             DeviceHeroIcon.Glyph = d.Mode == ConnectionMode.Bluetooth ? "\uE702" : "\uE7FC";
 
             CapabilityTagsPanel.Children.Clear();
@@ -59,10 +72,11 @@ public sealed partial class DashboardPage : Page
         {
             DeviceNameText.Text = "未连接手柄";
             DeviceMetaText.Text = "请插入有线/无线手柄，或在主页添加并连接蓝牙手柄";
-            FirmwareText.Text = "固件版本: -- · 地址: --";
+            FirmwareText.Text = "";
             DeviceHeroIcon.Glyph = "\uE7FC";
             CapabilityTagsPanel.Children.Clear();
         }
+        UpdateBattery(state);
 
         RefreshProfileComboLabels();
         ProfileCombo.SelectedIndex = Math.Clamp(profile.ProfileIndex, 0, App.DeviceManager.Profiles.Count - 1);
@@ -71,6 +85,7 @@ public sealed partial class DashboardPage : Page
         SmartStartToggle.IsOn = profile.SmartStartStop;
         SwitchLayoutToggle.IsOn = profile.SwitchLayoutABXY;
 
+        ReportRateCombo.SelectedIndex = -1;
         for (int i = 0; i < ReportRateCombo.Items.Count; i++)
         {
             if (ReportRateCombo.Items[i] is ComboBoxItem item && item.Tag?.ToString() == profile.ReportRateHz.ToString())
@@ -80,6 +95,16 @@ public sealed partial class DashboardPage : Page
             }
         }
         _loading = false;
+    }
+
+    private void UpdateBattery(GamepadLiveState state)
+    {
+        string battery = PeripheralItem.FormatBattery(state.BatteryLevel, state.BatteryBand);
+        var visibility = state.IsConnected && battery != "—" ? Visibility.Visible : Visibility.Collapsed;
+        if (ControllerBatteryText.Visibility != visibility) ControllerBatteryText.Visibility = visibility;
+        if (visibility == Visibility.Collapsed) return;
+        string text = $"电量 {battery}{(state.ChargeState == 1 ? " · 充电中" : "")}";
+        if (ControllerBatteryText.Text != text) ControllerBatteryText.Text = text;
     }
 
     private void AddCapabilityTag(string text)
@@ -97,14 +122,13 @@ public sealed partial class DashboardPage : Page
 
     private void BackToHome_Click(object sender, RoutedEventArgs e)
     {
-        App.MainWindowInstance?.NavigateToTag("Home");
+        App.MainWindowInstance?.NavigateToTag("Home:Gamepad");
     }
 
     private async void ProfileCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading || ProfileCombo.SelectedIndex < 0) return;
         await App.DeviceManager.SelectProfileAsync(ProfileCombo.SelectedIndex);
-        BindData();
     }
 
     private void RefreshProfileComboLabels()
@@ -134,12 +158,6 @@ public sealed partial class DashboardPage : Page
         {
             App.DeviceManager.ActiveProfile.ReportRateHz = hz;
             await App.DeviceManager.SaveLocalProfilesAsync();
-            var dev = App.DeviceManager.ActiveDevice;
-            if (dev != null && dev.SupportsHardwareConfig)
-            {
-                await dev.ApplyReportRateAsync(hz);
-                App.MainWindowInstance?.ShowToast("回报率已更新", $"已将回报率设置为 {hz} Hz。", InfoBarSeverity.Success);
-            }
         }
     }
 
@@ -158,27 +176,36 @@ public sealed partial class DashboardPage : Page
         await App.DeviceManager.SaveLocalProfilesAsync();
     }
 
-    private async void ApplyGlobalParams_Click(object sender, RoutedEventArgs e)
+    private async void SyncProfile_Click(object sender, RoutedEventArgs e)
     {
-        await App.DeviceManager.SaveLocalProfilesAsync();
-        var dev = App.DeviceManager.ActiveDevice;
-        if (dev != null && dev.SupportsHardwareConfig)
+        if (_syncing) return;
+        _syncing = true;
+        SyncProfileButton.IsEnabled = false;
+        try
         {
-            await dev.SaveProfileAsync(App.DeviceManager.ActiveProfile);
-            App.MainWindowInstance?.ShowToast("全局参数已应用", $"回报率、休眠时间与按键布局已同步至 {dev.Descriptor.DisplayName}。", InfoBarSeverity.Success);
+            await App.DeviceManager.ApplyActiveProfileAsync(async (dev, profile) =>
+            {
+                if (dev is not { SupportsHardwareConfig: true })
+                {
+                    App.MainWindowInstance?.ShowToast("方案已保存在本地", "请连接支持板载配置的手柄后再同步。", InfoBarSeverity.Warning);
+                    return;
+                }
+                if (await dev.SaveProfileAsync(profile))
+                    App.MainWindowInstance?.ShowToast("方案已发送", $"已向 {dev.Descriptor.DisplayName} 发送 [{profile.Name}]。", InfoBarSeverity.Success);
+                else
+                    App.MainWindowInstance?.ShowToast("板载配置发送失败", "方案已保存到本地。请检查设备连接和诊断日志。", InfoBarSeverity.Error);
+            });
         }
-        else if (dev != null)
+        finally
         {
-            App.MainWindowInstance?.ShowToast("全局参数已保存", $"已保存至本地方案（{dev.Descriptor.DisplayName} 当前通道不支持写入私有板载配置）。", InfoBarSeverity.Informational);
-        }
-        else
-        {
-            App.MainWindowInstance?.ShowToast("全局参数已保存", "当前未连接手柄，设置已保存至本地方案。", InfoBarSeverity.Warning);
+            _syncing = false;
+            SyncProfileButton.IsEnabled = App.DeviceManager.ActiveDevice is { IsConnected: true, SupportsHardwareConfig: true };
         }
     }
 
     private async void ImportProfile_Click(object sender, RoutedEventArgs e)
     {
+        var destination = App.DeviceManager.ActiveProfile;
         var picker = new FileOpenPicker();
         picker.FileTypeFilter.Add(".json");
         if (App.MainWindowInstance != null)
@@ -195,30 +222,44 @@ public sealed partial class DashboardPage : Page
             return;
         }
 
-        int idx = App.DeviceManager.ActiveProfile.ProfileIndex;
-        imported.ProfileIndex = idx;
-        App.DeviceManager.Profiles[idx] = imported;
-        await App.DeviceManager.SelectProfileAsync(idx);
-        await App.DeviceManager.SaveLocalProfilesAsync();
-        BindData();
+        if (App.DeviceManager.ActiveProfile != destination)
+        {
+            App.MainWindowInstance?.ShowToast("导入已取消", "选中的设备或方案已切换。", InfoBarSeverity.Warning);
+            return;
+        }
+        if (!await App.DeviceManager.ReplaceActiveProfileAsync(destination, imported)) return;
         App.MainWindowInstance?.ShowToast("方案已导入", $"已导入 [{imported.Name}] 至当前槽位。", InfoBarSeverity.Success);
     }
 
     private async void ExportProfile_Click(object sender, RoutedEventArgs e)
     {
-        string path = await App.ProfileStorage.ExportProfileAsync(App.DeviceManager.ActiveProfile);
-        App.MainWindowInstance?.ShowToast("方案已导出", $"保存路径: {path}", InfoBarSeverity.Success);
+        try
+        {
+            string path = await App.ProfileStorage.ExportProfileAsync(App.DeviceManager.ActiveProfile);
+            App.MainWindowInstance?.ShowToast("方案已导出", $"保存路径: {path}", InfoBarSeverity.Success);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            App.MainWindowInstance?.ShowToast("导出失败", ex.Message, InfoBarSeverity.Error);
+        }
     }
 
     private async void ResetProfile_Click(object sender, RoutedEventArgs e)
     {
-        int idx = App.DeviceManager.ActiveProfile.ProfileIndex;
-        App.DeviceManager.Profiles[idx] = new GamepadProfile { ProfileIndex = idx, Name = $"配置方案 {idx + 1}" };
-        await App.DeviceManager.SelectProfileAsync(idx);
-        await App.DeviceManager.SaveLocalProfilesAsync();
-        if (App.DeviceManager.ActiveDevice != null)
-            await App.DeviceManager.ActiveDevice.ResetProfileAsync(idx);
-        BindData();
-        App.MainWindowInstance?.ShowToast("已重置", $"配置方案 {idx + 1} 已恢复出厂默认。", InfoBarSeverity.Informational);
+        var current = App.DeviceManager.ActiveProfile;
+        var dialog = new ContentDialog
+        {
+            Title = "重置当前方案",
+            Content = $"将 [{current.Name}] 恢复为默认设置？",
+            PrimaryButtonText = "重置",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        int idx = current.ProfileIndex;
+        var replacement = new GamepadProfile { Name = idx == 4 ? "Shift 扩展层" : $"配置方案 {idx + 1}" };
+        if (await App.DeviceManager.ReplaceActiveProfileAsync(current, replacement, resetHardware: true))
+            App.MainWindowInstance?.ShowToast("方案已重置", $"[{replacement.Name}] 已恢复默认设置并保存到本地。", InfoBarSeverity.Informational);
     }
 }

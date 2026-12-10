@@ -19,7 +19,9 @@ public sealed record HidDeviceInfo(
     ushort OutputReportByteLength,
     string ProductName = "",
     string ManufacturerName = "",
-    bool IsBluetooth = false
+    bool IsBluetooth = false,
+    bool IsBluetoothLe = false,
+    string BluetoothMac = ""
 );
 
 public sealed class Win32HidTransport : IDisposable
@@ -32,6 +34,11 @@ public sealed class Win32HidTransport : IDisposable
 
     public HidDeviceInfo Info { get; }
     public bool IsOpen => _handle is { IsInvalid: false, IsClosed: false };
+    private int _failedWriteCount;
+    public int FailedWriteCount => Volatile.Read(ref _failedWriteCount);
+
+    public bool LastWriteSucceeded { get; private set; } = true;
+    public string? LastError { get; private set; }
 
     public event Action<byte[]>? ReportReceived;
     public event Action<Exception>? TransportError;
@@ -58,33 +65,61 @@ public sealed class Win32HidTransport : IDisposable
             int err = Marshal.GetLastWin32Error();
             _handle.Dispose();
             _handle = null;
-            TransportError?.Invoke(new IOException($"无法打开 HID 设备句柄 (Win32 Error {err})，可能被其他程序独占或权限不足。"));
+            LastError = $"无法打开 HID 设备句柄 (Win32 Error {err})，可能被其他程序独占或权限不足。";
+            TransportError?.Invoke(new IOException(LastError));
             return false;
         }
 
-        int readBufLen = Info.InputReportByteLength > 0 ? Info.InputReportByteLength : 64;
-        _stream = new FileStream(_handle, FileAccess.ReadWrite, readBufLen, isAsync: true);
-        _readCts = new CancellationTokenSource();
-        _readLoopTask = Task.Run(() => ReadLoopAsync(_readCts.Token));
-        return true;
-    }
-
-    public async Task<bool> WriteReportAsync(byte[] data, CancellationToken ct = default)
-    {
-        if (_stream == null || !IsOpen) return false;
-        await _writeLock.WaitAsync(ct);
+        LastError = null;
         try
         {
-            if (_stream == null || !IsOpen) return false;
-            int targetLen = Info.OutputReportByteLength > 0 ? Info.OutputReportByteLength : Math.Max(64, data.Length);
-            byte[] buffer = new byte[targetLen];
-            Buffer.BlockCopy(data, 0, buffer, 0, Math.Min(data.Length, buffer.Length));
-            await _stream.WriteAsync(buffer.AsMemory(0, buffer.Length), ct);
-            await _stream.FlushAsync(ct);
+            // HID reports are discrete. Avoid FileStream buffering across reads and writes.
+            var stream = new FileStream(_handle, FileAccess.ReadWrite, bufferSize: 1, isAsync: true);
+            _stream = stream;
+            if (Info.InputReportByteLength > 0)
+            {
+                _readCts = new CancellationTokenSource();
+                var token = _readCts.Token;
+                _readLoopTask = Task.Run(() => ReadLoopAsync(stream, token));
+            }
             return true;
         }
         catch (Exception ex)
         {
+            Close();
+            LastError = ex.Message;
+            TransportError?.Invoke(ex);
+            return false;
+        }
+    }
+
+    public async Task<bool> WriteReportAsync(byte[] data, CancellationToken ct = default)
+    {
+        var stream = _stream;
+        await _writeLock.WaitAsync(ct);
+        try
+        {
+            if (stream == null || _stream != stream || !IsOpen)
+            {
+                Interlocked.Increment(ref _failedWriteCount);
+                LastWriteSucceeded = false;
+                return false;
+            }
+            int targetLen = Info.OutputReportByteLength > 0 ? Info.OutputReportByteLength : Math.Max(64, data.Length);
+            if (data.Length > targetLen)
+                throw new IOException($"HID 报文长度 {data.Length} 超出设备支持的 {targetLen} 字节。");
+            byte[] buffer = new byte[targetLen];
+            Buffer.BlockCopy(data, 0, buffer, 0, data.Length);
+            await stream.WriteAsync(buffer, ct);
+            LastWriteSucceeded = true;
+            LastError = null;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Interlocked.Increment(ref _failedWriteCount);
+            LastWriteSucceeded = false;
+            LastError = ex.Message;
             TransportError?.Invoke(ex);
             return false;
         }
@@ -94,21 +129,18 @@ public sealed class Win32HidTransport : IDisposable
         }
     }
 
-    private async Task ReadLoopAsync(CancellationToken ct)
+    private async Task ReadLoopAsync(FileStream stream, CancellationToken ct)
     {
         int readLen = Info.InputReportByteLength > 0 ? Info.InputReportByteLength : 64;
         byte[] buffer = new byte[readLen];
-        while (!ct.IsCancellationRequested && _stream != null && IsOpen)
+        while (!ct.IsCancellationRequested)
         {
             try
             {
-                int n = await _stream.ReadAsync(buffer.AsMemory(0, buffer.Length), ct);
-                if (n > 0)
-                {
-                    byte[] copy = new byte[n];
-                    Buffer.BlockCopy(buffer, 0, copy, 0, n);
-                    try { ReportReceived?.Invoke(copy); } catch { }
-                }
+                int n = await stream.ReadAsync(buffer, ct);
+                if (n == 0) break;
+                if (!ct.IsCancellationRequested)
+                    ReportReceived?.Invoke(buffer.AsSpan(0, n).ToArray());
             }
             catch (OperationCanceledException)
             {
@@ -116,7 +148,8 @@ public sealed class Win32HidTransport : IDisposable
             }
             catch (Exception ex)
             {
-                TransportError?.Invoke(ex);
+                if (!ct.IsCancellationRequested)
+                    TransportError?.Invoke(ex);
                 break;
             }
         }
@@ -195,13 +228,23 @@ public sealed class Win32HidTransport : IDisposable
 
                     string productName = ReadHidString(h, HidD_GetProductString);
                     string manufacturerName = ReadHidString(h, HidD_GetManufacturerString);
-                    bool isBluetooth = path.Contains("BTHENUM", StringComparison.OrdinalIgnoreCase)
-                                       || path.Contains("BTHLE", StringComparison.OrdinalIgnoreCase);
+
+                    // Windows Bluetooth HID path conventions:
+                    // - BLE HOGP HID: {00001812-0000-1000-8000-00805f9b34fb} or BTHLE / BTHLEDEVICE
+                    // - Classic BT HID: {00001124-0000-1000-8000-00805f9b34fb} or BTHENUM or VID&01 / VID&02 (BT PNP ID)
+                    bool isBleHid = path.Contains("00001812", StringComparison.OrdinalIgnoreCase)
+                                    || path.Contains("BTHLE", StringComparison.OrdinalIgnoreCase);
+                    bool isClassicBtHid = path.Contains("00001124", StringComparison.OrdinalIgnoreCase)
+                                          || path.Contains("BTHENUM", StringComparison.OrdinalIgnoreCase)
+                                          || path.Contains("VID&01", StringComparison.OrdinalIgnoreCase)
+                                          || path.Contains("VID&02", StringComparison.OrdinalIgnoreCase);
+                    bool isBluetooth = isBleHid || isClassicBtHid;
+                    string btMac = isBluetooth ? ExtractBluetoothMacFromPath(path) : string.Empty;
 
                     results.Add(new HidDeviceInfo(
                         path, attrs.VendorID, attrs.ProductID, attrs.VersionNumber,
                         usagePage, usage, inLen, outLen,
-                        productName, manufacturerName, isBluetooth));
+                        productName, manufacturerName, isBluetooth, isBleHid, btMac));
                 }
                 finally
                 {
@@ -227,6 +270,24 @@ public sealed class Win32HidTransport : IDisposable
                 string s = System.Text.Encoding.Unicode.GetString(buf);
                 int nul = s.IndexOf('\0');
                 return (nul >= 0 ? s[..nul] : s).Trim();
+            }
+        }
+        catch { }
+        return string.Empty;
+    }
+
+    private static string ExtractBluetoothMacFromPath(string path)
+    {
+        try
+        {
+            // Match 12 hex digits preceded by '_' or '&' and followed by '_' or '#' or '\' (e.g. &8f2ba9e6bc88_c00000000 or _d2d4056074b5#)
+            var match = System.Text.RegularExpressions.Regex.Match(
+                path,
+                @"[&_]([0-9a-fA-F]{12})(?:[_#\\]|$)");
+            if (match.Success)
+            {
+                string raw = match.Groups[1].Value.ToUpperInvariant();
+                return $"{raw[0..2]}:{raw[2..4]}:{raw[4..6]}:{raw[6..8]}:{raw[8..10]}:{raw[10..12]}";
             }
         }
         catch { }

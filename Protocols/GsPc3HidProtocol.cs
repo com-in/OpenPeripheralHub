@@ -68,6 +68,7 @@ public sealed class GsPc3HidProtocol : IGamepadProtocol
     public string DevicePath => _transport.Info.DevicePath;
     public bool IsConnected => _transport.IsOpen;
     public bool SupportsHardwareConfig => true;
+    public int FailedWriteCount => _transport.FailedWriteCount;
 
     public event Action<GamepadLiveState>? StateUpdated;
     public event Action<string>? PacketLogged;
@@ -137,8 +138,10 @@ public sealed class GsPc3HidProtocol : IGamepadProtocol
         return SendCmdAsync(GsCmd.SetConfigPage, new byte[] { (byte)profileIndex });
     }
 
-    public async Task SaveProfileAsync(GamepadProfile profile)
+    public async Task<bool> SaveProfileAsync(GamepadProfile profile)
     {
+        if (!IsConnected) return false;
+        int failures = _transport.FailedWriteCount;
         await ApplySticksAsync(profile);
         await ApplyTriggersAsync(profile);
         await ApplyMotorsAsync(profile);
@@ -156,6 +159,7 @@ public sealed class GsPc3HidProtocol : IGamepadProtocol
             (byte)((profile.Screen.ScreenTimeoutSeconds >> 8) & 0xFF)
         });
         await SendCmdAsync(GsCmd.SaveConfigPage);
+        return IsConnected && failures == _transport.FailedWriteCount;
     }
 
     public Task ResetProfileAsync(int profileIndex) =>
@@ -317,7 +321,9 @@ public sealed class GsPc3HidProtocol : IGamepadProtocol
         byte[] pkt = BuildPacket(cmd, payload);
         int showLen = Math.Min(5 + pkt[4] + 1, 20);
         Log($"[TX GS-PC3] {cmd} ({pkt[4]}B): {BitConverter.ToString(pkt, 1, showLen)}");
-        await _transport.WriteReportAsync(pkt);
+        bool ok = await _transport.WriteReportAsync(pkt);
+        if (!ok)
+            Log($"[ERR GS-PC3] {cmd} 写入失败: {_transport.LastError ?? "设备未打开"}");
     }
 
     private void OnReportReceived(byte[] raw)

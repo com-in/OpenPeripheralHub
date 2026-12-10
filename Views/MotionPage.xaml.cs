@@ -12,7 +12,12 @@ public sealed partial class MotionPage : Page
     public MotionPage()
     {
         InitializeComponent();
-        Loaded += (_, _) => LoadData();
+        Loaded += (_, _) =>
+        {
+            App.DeviceManager.ActiveProfileChanged += LoadData;
+            LoadData();
+        };
+        Unloaded += (_, _) => App.DeviceManager.ActiveProfileChanged -= LoadData;
     }
 
     private void LoadData()
@@ -25,6 +30,7 @@ public sealed partial class MotionPage : Page
         InvertXToggle.IsOn = m.InvertHorizontal;
         InvertYToggle.IsOn = m.InvertVertical;
 
+        ActivationCombo.SelectedIndex = -1;
         for (int i = 0; i < ActivationCombo.Items.Count; i++)
         {
             if (ActivationCombo.Items[i] is ComboBoxItem item && item.Content?.ToString() == m.ActivationKey)
@@ -54,20 +60,6 @@ public sealed partial class MotionPage : Page
     private async void ApplyMotion_Click(object sender, RoutedEventArgs e)
     {
         SaveToModel();
-        await App.DeviceManager.SaveLocalProfilesAsync();
-        var dev = App.DeviceManager.ActiveDevice;
-        if (dev != null && dev.SupportsHardwareConfig)
-        {
-            await dev.ApplyMotionAsync(App.DeviceManager.ActiveProfile);
-            App.MainWindowInstance?.ShowToast("体感设置已应用", "六轴陀螺仪映射与灵敏度已同步。", InfoBarSeverity.Success);
-        }
-        else if (dev != null)
-        {
-            App.MainWindowInstance?.ShowToast("体感设置已保存", $"已保存至本地方案（{dev.Descriptor.DisplayName} 当前通道不支持板载体感写入）。", InfoBarSeverity.Informational);
-        }
-        else
-        {
-            App.MainWindowInstance?.ShowToast("体感设置已保存", "当前未连接手柄，设置已保存至本地方案。", InfoBarSeverity.Warning);
-        }
+        await App.DeviceManager.ApplyProfileSectionAsync("体感设置", (dev, profile) => dev.ApplyMotionAsync(profile), d => d.HasMotion);
     }
 }

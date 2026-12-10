@@ -193,14 +193,14 @@ public sealed class BluetoothDiscoveryService
             {
                 using var ble = await BluetoothLEDevice.FromIdAsync(deviceId);
                 if (ble == null) return false;
-                _ = await ble.GetGattServicesAsync(BluetoothCacheMode.Uncached);
+                if (ble.ConnectionStatus == BluetoothConnectionStatus.Connected) return true;
+                try { _ = await ble.GetGattServicesAsync(BluetoothCacheMode.Uncached); } catch { }
                 return ble.ConnectionStatus == BluetoothConnectionStatus.Connected;
             }
             else
             {
                 using var bt = await BluetoothDevice.FromIdAsync(deviceId);
                 if (bt == null) return false;
-                _ = await bt.GetRfcommServicesAsync(BluetoothCacheMode.Uncached);
                 return bt.ConnectionStatus == BluetoothConnectionStatus.Connected;
             }
         }
@@ -218,9 +218,14 @@ public sealed class BluetoothDiscoveryService
             : string.Empty;
 
         int? battery = null;
-        if (info.Properties.TryGetValue(PropBatteryLevel, out var batObj) && batObj != null)
+        if (isConnected && info.Properties.TryGetValue(PropBatteryLevel, out var batObj) && batObj != null)
         {
-            try { battery = Math.Clamp(Convert.ToInt32(batObj), 0, 100); } catch { }
+            try
+            {
+                int value = Convert.ToInt32(batObj);
+                if (value is >= 0 and <= 100) battery = value;
+            }
+            catch { }
         }
 
         bool looksLikeGamepad = IsGamepadByMetadata(info.Name, info.Properties);
@@ -297,11 +302,12 @@ public sealed class BluetoothDiscoveryService
             if (charResult.Status != GattCommunicationStatus.Success || charResult.Characteristics.Count == 0)
                 return null;
 
-            var read = await charResult.Characteristics[0].ReadValueAsync(BluetoothCacheMode.Cached);
-            if (read.Status == GattCommunicationStatus.Success && read.Value != null && read.Value.Length > 0)
+            var read = await charResult.Characteristics[0].ReadValueAsync(BluetoothCacheMode.Uncached);
+            if (read.Status == GattCommunicationStatus.Success && read.Value?.Length == 1)
             {
                 using var reader = DataReader.FromBuffer(read.Value);
-                return Math.Clamp((int)reader.ReadByte(), 0, 100);
+                byte value = reader.ReadByte();
+                return value <= 100 ? value : null;
             }
         }
         catch { }

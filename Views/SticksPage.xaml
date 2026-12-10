@@ -2,25 +2,22 @@
 <Page
     x:Class="OpenPeripheralHub.Views.SticksPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenPeripheralHub.Views">
 
-    <ScrollViewer Padding="28,20,28,28">
-        <StackPanel Spacing="18" MaxWidth="1040" HorizontalAlignment="Stretch">
-            <Grid>
-                <TextBlock Text="摇杆死区与自定义响应曲线" Style="{StaticResource TitleTextBlockStyle}" />
-                <Button Content="应用摇杆设置" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Right" Click="ApplySticks_Click" />
-            </Grid>
+    <ScrollViewer Padding="24,20,24,32" HorizontalScrollMode="Disabled">
+        <StackPanel Spacing="18" MaxWidth="940" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="8">
+                <TextBlock Text="摇杆调校" Style="{StaticResource WorkspaceTitleStyle}" />
+                <Button Content="应用摇杆设置" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" Click="ApplySticks_Click" />
+            </StackPanel>
 
-            <Grid ColumnSpacing="18">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+            <local:ResponsivePair Spacing="14" MinimumColumnWidth="300">
 
-                <Border Grid.Column="0" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="18">
+                <Border Style="{StaticResource SurfaceCardStyle}">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="左摇杆 (Left Stick)" Style="{StaticResource SubtitleTextBlockStyle}" />
-                        <Canvas x:Name="LeftCurveCanvas" Width="220" Height="160" Background="#18FFFFFF" HorizontalAlignment="Left" />
+                        <TextBlock Text="左摇杆" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <Canvas x:Name="LeftCurveCanvas" Width="220" Height="160" Background="{ThemeResource WorkspaceIconBrush}" HorizontalAlignment="Left" />
                         <Slider x:Name="LsInnerSlider" Header="内死区 (%)" Minimum="0" Maximum="40" ValueChanged="StickParam_Changed" />
                         <Slider x:Name="LsOuterSlider" Header="外死区 (%)" Minimum="60" Maximum="100" ValueChanged="StickParam_Changed" />
                         <Slider x:Name="LsAntiSlider" Header="反死区补偿 (%)" Minimum="0" Maximum="30" ValueChanged="StickParam_Changed" />
@@ -29,10 +26,10 @@
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="18">
+                <Border Style="{StaticResource SurfaceCardStyle}">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="右摇杆 (Right Stick)" Style="{StaticResource SubtitleTextBlockStyle}" />
-                        <Canvas x:Name="RightCurveCanvas" Width="220" Height="160" Background="#18FFFFFF" HorizontalAlignment="Left" />
+                        <TextBlock Text="右摇杆" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <Canvas x:Name="RightCurveCanvas" Width="220" Height="160" Background="{ThemeResource WorkspaceIconBrush}" HorizontalAlignment="Left" />
                         <Slider x:Name="RsInnerSlider" Header="内死区 (%)" Minimum="0" Maximum="40" ValueChanged="StickParam_Changed" />
                         <Slider x:Name="RsOuterSlider" Header="外死区 (%)" Minimum="60" Maximum="100" ValueChanged="StickParam_Changed" />
                         <Slider x:Name="RsAntiSlider" Header="反死区补偿 (%)" Minimum="0" Maximum="30" ValueChanged="StickParam_Changed" />
@@ -40,7 +37,7 @@
                         <ToggleSwitch x:Name="RsRawToggle" Header="原始方形模式 (Raw Mode)" Toggled="StickToggle_Changed" />
                     </StackPanel>
                 </Border>
-            </Grid>
+            </local:ResponsivePair>
         </StackPanel>
     </ScrollViewer>
 </Page>

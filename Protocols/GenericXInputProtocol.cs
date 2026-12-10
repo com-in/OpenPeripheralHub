@@ -4,6 +4,8 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using OpenPeripheralHub.Models;
+using OpenPeripheralHub.Services;
+using Windows.Gaming.Input;
 
 namespace OpenPeripheralHub.Protocols;
 
@@ -12,33 +14,59 @@ public sealed class GenericXInputProtocol : IGamepadProtocol
     private readonly uint _userIndex;
     private readonly GamepadLiveState _state = new();
     private Timer? _pollTimer;
-    private bool _connected;
+    private volatile bool _connected;
+    private long _nextBatteryRead;
+    private readonly Gamepad? _gamepad;
 
     public DeviceDescriptor Descriptor { get; }
     public string DevicePath => $"xinput://slot/{_userIndex}";
     public bool IsConnected => _connected;
     public bool SupportsHardwareConfig => false;
+    internal BluetoothGamepadInfo? BluetoothInfo { get; }
+    internal uint SlotIndex => _userIndex;
 
     public event Action<GamepadLiveState>? StateUpdated;
     public event Action<string>? PacketLogged;
 
-    public GenericXInputProtocol(uint userIndex)
+    public GenericXInputProtocol(uint userIndex, DeviceDescriptor? device = null, BluetoothGamepadInfo? bluetoothInfo = null, Gamepad? gamepad = null)
     {
         _userIndex = userIndex;
-        Descriptor = DeviceCatalog.CreateXInputDescriptor(userIndex);
+        BluetoothInfo = bluetoothInfo;
+        _gamepad = gamepad;
+        Descriptor = device == null
+            ? DeviceCatalog.CreateXInputDescriptor(userIndex)
+            : device with { Protocol = ProtocolFamily.GenericXInput };
         _state.FirmwareVersion = "XInput 1.4 (Windows OS)";
-        _state.MacAddress = $"XINPUT-SLOT-{userIndex + 1}";
+        _state.MacAddress = string.IsNullOrEmpty(bluetoothInfo?.MacAddress)
+            ? $"XINPUT-SLOT-{userIndex + 1}"
+            : bluetoothInfo.MacAddress;
+        _state.BatteryLevel = bluetoothInfo?.BatteryLevel ?? -1;
     }
 
-    public static List<uint> EnumerateConnectedSlots()
+    internal static List<XInputSlot> EnumerateConnectedSlots()
     {
-        var slots = new List<uint>();
+        var slots = new List<XInputSlot>();
         for (uint i = 0; i < 4; i++)
         {
             if (XInputGetState(i, out _) == 0)
-                slots.Add(i);
+            {
+                var ids = ReadIdentity(i);
+                slots.Add(new XInputSlot(i, ids.VendorId, ids.ProductId));
+            }
         }
         return slots;
+    }
+
+    private static (ushort VendorId, ushort ProductId) ReadIdentity(uint index)
+    {
+        // The extended entry point is optional. Slot polling works through the public API.
+        try
+        {
+            if (XInputGetCapabilitiesEx(1, index, 0, out var caps) == 0)
+                return (caps.VendorId, caps.ProductId);
+        }
+        catch (EntryPointNotFoundException) { }
+        return default;
     }
 
     public Task<bool> ConnectAsync(CancellationToken ct = default)
@@ -55,36 +83,40 @@ public sealed class GenericXInputProtocol : IGamepadProtocol
         return Task.FromResult(true);
     }
 
-    public Task DisconnectAsync()
+    public async Task DisconnectAsync()
     {
-        _pollTimer?.Dispose();
-        _pollTimer = null;
         _connected = false;
+        if (Interlocked.Exchange(ref _pollTimer, null) is { } timer)
+            await timer.DisposeAsync();
         _state.IsConnected = false;
         StateUpdated?.Invoke(_state.Clone());
-        return Task.CompletedTask;
     }
 
     private void ReadBattery()
     {
-        if (XInputGetBatteryInformation(_userIndex, 0, out var bat) == 0)
-        {
-            _state.BatteryLevel = bat.BatteryLevel switch
-            {
-                0 => 10,
-                1 => 35,
-                2 => 70,
-                3 => 100,
-                _ => 100
-            };
-            _state.ChargeState = bat.BatteryType == 1 ? 1 : 0;
-        }
+        _nextBatteryRead = Environment.TickCount64 + 5_000;
+        _state.BatteryLevel = BluetoothInfo?.BatteryLevel ?? -1;
+        _state.ChargeState = 0;
+        BluetoothGamepadProtocol.RefreshBattery(_gamepad, _state);
+        _state.BatteryBand = XInputGetBatteryInformation(_userIndex, 0, out var bat) == 0 &&
+            bat.BatteryType is 2 or 3 && bat.BatteryLevel <= 3
+            ? (BatteryBand)bat.BatteryLevel
+            : null;
+        // XInput reports four battery bands, not percentages. Keep a verified Bluetooth percentage separately.
     }
 
     private void PollState(object? _)
     {
         if (!_connected) return;
-        if (XInputGetState(_userIndex, out var xs) != 0) return;
+        if (XInputGetState(_userIndex, out var xs) != 0)
+        {
+            _connected = false;
+            StateUpdated?.Invoke(new GamepadLiveState());
+            return;
+        }
+
+        if (Environment.TickCount64 >= _nextBatteryRead)
+            ReadBattery();
 
         var gp = xs.Gamepad;
         _state.LeftStickX = Math.Clamp(gp.sThumbLX / 32767.0, -1.0, 1.0);
@@ -134,7 +166,7 @@ public sealed class GenericXInputProtocol : IGamepadProtocol
     public Task SendHeartbeatAsync(bool isTestMode = false) => Task.CompletedTask;
     public Task<string> ReadFirmwareVersionAsync() => Task.FromResult(_state.FirmwareVersion);
     public Task SwitchProfileAsync(int profileIndex) { _state.ActiveProfileIndex = profileIndex; return Task.CompletedTask; }
-    public Task SaveProfileAsync(GamepadProfile profile) { Log("[XInput] 通用 XInput 设备不支持板载配置写入，配置已保存在本地。"); return Task.CompletedTask; }
+    public Task<bool> SaveProfileAsync(GamepadProfile profile) { Log("[XInput] 通用 XInput 设备不支持板载配置写入，配置已保存在本地。"); return Task.FromResult(false); }
     public Task ResetProfileAsync(int profileIndex) => Task.CompletedTask;
     public Task ApplySticksAsync(GamepadProfile profile) => Task.CompletedTask;
     public Task ApplyTriggersAsync(GamepadProfile profile) => Task.CompletedTask;
@@ -185,6 +217,24 @@ public sealed class GenericXInputProtocol : IGamepadProtocol
         public byte BatteryLevel;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XINPUT_CAPABILITIES_EX
+    {
+        public byte Type;
+        public byte SubType;
+        public ushort Flags;
+        public XINPUT_GAMEPAD Gamepad;
+        public XINPUT_VIBRATION Vibration;
+        public ushort VendorId;
+        public ushort ProductId;
+        public ushort ProductVersion;
+        public ushort Reserved;
+        public uint Reserved2;
+    }
+
+    [DllImport("xinput1_4.dll", EntryPoint = "#108")]
+    private static extern uint XInputGetCapabilitiesEx(uint reserved, uint userIndex, uint flags, out XINPUT_CAPABILITIES_EX capabilities);
+
     [DllImport("xinput1_4.dll")]
     private static extern uint XInputGetState(uint dwUserIndex, out XINPUT_STATE pState);
 
@@ -193,4 +243,9 @@ public sealed class GenericXInputProtocol : IGamepadProtocol
 
     [DllImport("xinput1_4.dll")]
     private static extern uint XInputGetBatteryInformation(uint dwUserIndex, byte devType, out XINPUT_BATTERY_INFORMATION pBatteryInformation);
+}
+
+internal readonly record struct XInputSlot(uint Index, ushort VendorId, ushort ProductId)
+{
+    public bool HasIdentity => VendorId != 0 && ProductId != 0;
 }

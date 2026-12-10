@@ -7,13 +7,18 @@ namespace OpenPeripheralHub.Views;
 
 public sealed partial class MappingPage : Page
 {
-    private bool _loading;
+    private bool _loading = true;
     private KeyMappingItem? _selected;
 
     public MappingPage()
     {
         InitializeComponent();
-        Loaded += (_, _) => LoadProfile();
+        Loaded += (_, _) =>
+        {
+            App.DeviceManager.ActiveProfileChanged += LoadProfile;
+            LoadProfile();
+        };
+        Unloaded += (_, _) => App.DeviceManager.ActiveProfileChanged -= LoadProfile;
     }
 
     private void LoadProfile()
@@ -23,16 +28,33 @@ public sealed partial class MappingPage : Page
         DpadLockToggle.IsOn = p.DpadDiagonalLock;
         SwapDpadToggle.IsOn = p.SwapDpadToLeftStick;
         KeyListView.ItemsSource = p.KeyMappings;
-        if (p.KeyMappings.Count > 0)
-            KeyListView.SelectedIndex = 0;
+        KeyListView.SelectedIndex = p.KeyMappings.Count > 0 ? 0 : -1;
+        BindSelectedMapping();
         _loading = false;
     }
 
     private void KeyListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (!_loading) BindSelectedMapping();
+    }
+
+    private void BindSelectedMapping()
+    {
         _selected = KeyListView.SelectedItem as KeyMappingItem;
-        if (_selected == null) return;
+        bool wasLoading = _loading;
         _loading = true;
+        SelectedKeyHeader.Text = "请选择按键";
+        TargetKeyBox.IsEnabled = TurboSlider.IsEnabled = TogglePressSwitch.IsEnabled =
+            TargetTypeCombo.IsEnabled = _selected != null;
+        TargetTypeCombo.SelectedIndex = -1;
+        if (_selected == null)
+        {
+            TargetKeyBox.Text = "";
+            TurboSlider.Value = 0;
+            TogglePressSwitch.IsOn = false;
+            _loading = wasLoading;
+            return;
+        }
         SelectedKeyHeader.Text = $"编辑按键: {_selected.SourceKey}";
         TargetKeyBox.Text = _selected.TargetKey;
         TurboSlider.Value = _selected.TurboHz;
@@ -45,7 +67,7 @@ public sealed partial class MappingPage : Page
                 break;
             }
         }
-        _loading = false;
+        _loading = wasLoading;
     }
 
     private void TargetTypeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -86,20 +108,6 @@ public sealed partial class MappingPage : Page
 
     private async void ApplyMapping_Click(object sender, RoutedEventArgs e)
     {
-        await App.DeviceManager.SaveLocalProfilesAsync();
-        var dev = App.DeviceManager.ActiveDevice;
-        if (dev != null && dev.SupportsHardwareConfig)
-        {
-            await dev.ApplyKeyMappingsAsync(App.DeviceManager.ActiveProfile);
-            App.MainWindowInstance?.ShowToast("按键映射已下发", "所有键位与十字键设置已同步至设备。", InfoBarSeverity.Success);
-        }
-        else if (dev != null)
-        {
-            App.MainWindowInstance?.ShowToast("按键映射已保存", $"已保存至本地方案（{dev.Descriptor.DisplayName} 当前通道不支持板载映射写入）。", InfoBarSeverity.Informational);
-        }
-        else
-        {
-            App.MainWindowInstance?.ShowToast("按键映射已保存", "当前未连接手柄，设置已保存至本地方案。", InfoBarSeverity.Warning);
-        }
+        await App.DeviceManager.ApplyProfileSectionAsync("按键映射", (dev, profile) => dev.ApplyKeyMappingsAsync(profile));
     }
 }

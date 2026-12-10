@@ -11,49 +11,58 @@
 
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Dark">
-                    <LinearGradientBrush x:Key="HeroBannerBrush" StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#240078D4" Offset="0.0" />
-                        <GradientStop Color="#1600B7C3" Offset="0.6" />
-                        <GradientStop Color="#0DFFFFFF" Offset="1.0" />
-                    </LinearGradientBrush>
-                    <SolidColorBrush x:Key="HeroBannerBorderBrush" Color="#330078D4" />
-                    <SolidColorBrush x:Key="StatusSuccessBgBrush" Color="#28107C10" />
-                    <SolidColorBrush x:Key="StatusSuccessFgBrush" Color="#FF54D169" />
-                    <SolidColorBrush x:Key="StatusWarnBgBrush" Color="#289D5D00" />
-                    <SolidColorBrush x:Key="StatusWarnFgBrush" Color="#FFFCE100" />
-                    <SolidColorBrush x:Key="BluetoothTintBgBrush" Color="#2A0078D4" />
-                    <SolidColorBrush x:Key="BluetoothTintFgBrush" Color="#FF60CDFF" />
+                    <SolidColorBrush x:Key="WorkspaceBackgroundBrush" Color="#171A20" />
+                    <SolidColorBrush x:Key="WorkspaceContentBrush" Color="#1D2129" />
+                    <SolidColorBrush x:Key="WorkspaceCardBrush" Color="#252A33" />
+                    <SolidColorBrush x:Key="WorkspaceLineBrush" Color="#39414E" />
+                    <SolidColorBrush x:Key="WorkspaceIconBrush" Color="#303947" />
+                    <SolidColorBrush x:Key="WorkspaceSelectedIconBrush" Color="#374E68" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
-                    <LinearGradientBrush x:Key="HeroBannerBrush" StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#1A0078D4" Offset="0.0" />
-                        <GradientStop Color="#1200B7C3" Offset="0.6" />
-                        <GradientStop Color="#CCFFFFFF" Offset="1.0" />
-                    </LinearGradientBrush>
-                    <SolidColorBrush x:Key="HeroBannerBorderBrush" Color="#280078D4" />
-                    <SolidColorBrush x:Key="StatusSuccessBgBrush" Color="#1F107C10" />
-                    <SolidColorBrush x:Key="StatusSuccessFgBrush" Color="#FF0F7B0F" />
-                    <SolidColorBrush x:Key="StatusWarnBgBrush" Color="#1F9D5D00" />
-                    <SolidColorBrush x:Key="StatusWarnFgBrush" Color="#FF9D5D00" />
-                    <SolidColorBrush x:Key="BluetoothTintBgBrush" Color="#1E0078D4" />
-                    <SolidColorBrush x:Key="BluetoothTintFgBrush" Color="#FF005FB8" />
+                    <SolidColorBrush x:Key="WorkspaceBackgroundBrush" Color="#E8EDF4" />
+                    <SolidColorBrush x:Key="WorkspaceContentBrush" Color="#F2F5F9" />
+                    <SolidColorBrush x:Key="WorkspaceCardBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="WorkspaceLineBrush" Color="#D7DFE9" />
+                    <SolidColorBrush x:Key="WorkspaceIconBrush" Color="#EDF1F6" />
+                    <SolidColorBrush x:Key="WorkspaceSelectedIconBrush" Color="#DCEAF9" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="WorkspaceBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="WorkspaceContentBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="WorkspaceCardBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="WorkspaceLineBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="WorkspaceIconBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="WorkspaceSelectedIconBrush" Color="{ThemeResource SystemColorWindowColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
             <Style x:Key="SurfaceCardStyle" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="Background" Value="{ThemeResource WorkspaceCardBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource WorkspaceLineBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="CornerRadius" Value="12" />
                 <Setter Property="Padding" Value="20" />
             </Style>
 
-            <Style x:Key="StatTileStyle" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
-                <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="CornerRadius" Value="10" />
-                <Setter Property="Padding" Value="16,14" />
+            <Style x:Key="WorkspaceTitleStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="30" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+
+            <Style x:Key="WorkspaceDescriptionStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
+
+            <Style x:Key="DeviceIconStyle" TargetType="Border">
+                <Setter Property="CornerRadius" Value="9" />
+                <Setter Property="Background" Value="{ThemeResource WorkspaceIconBrush}" />
+            </Style>
+
+            <Style x:Key="SelectedDeviceIconStyle" TargetType="Border" BasedOn="{StaticResource DeviceIconStyle}">
+                <Setter Property="Background" Value="{ThemeResource WorkspaceSelectedIconBrush}" />
             </Style>
 
             <Style x:Key="FilterPillStyle" TargetType="ToggleButton">

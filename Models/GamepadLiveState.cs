@@ -2,13 +2,16 @@ using System.Collections.Generic;
 
 namespace OpenPeripheralHub.Models;
 
+public enum BatteryBand { Empty, Low, Medium, Full }
+
 public sealed class GamepadLiveState
 {
     public bool IsConnected { get; set; }
-    public int BatteryLevel { get; set; } = 85;
+    public int BatteryLevel { get; set; } = -1;
+    public BatteryBand? BatteryBand { get; set; }
     public int ChargeState { get; set; } = 0;
     public int ActiveProfileIndex { get; set; } = 0;
-    public string FirmwareVersion { get; set; } = "v1.0.0";
+    public string FirmwareVersion { get; set; } = "";
     public string MacAddress { get; set; } = "00:00:00:00:00:00";
 
     public double LeftStickX { get; set; }
@@ -31,6 +34,7 @@ public sealed class GamepadLiveState
     {
         IsConnected = IsConnected,
         BatteryLevel = BatteryLevel,
+        BatteryBand = BatteryBand,
         ChargeState = ChargeState,
         ActiveProfileIndex = ActiveProfileIndex,
         FirmwareVersion = FirmwareVersion,

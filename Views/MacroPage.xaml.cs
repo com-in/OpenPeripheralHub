@@ -13,13 +13,23 @@ public sealed partial class MacroPage : Page
     public MacroPage()
     {
         InitializeComponent();
-        Loaded += (_, _) => LoadData();
+        Loaded += (_, _) =>
+        {
+            App.DeviceManager.ActiveProfileChanged += LoadData;
+            LoadData();
+        };
+        Unloaded += (_, _) => App.DeviceManager.ActiveProfileChanged -= LoadData;
     }
 
     private void LoadData()
     {
         _loading = true;
         var macros = App.DeviceManager.ActiveProfile.Macros;
+        _currentMacro = null;
+        StepsListView.ItemsSource = null;
+        LoopModeCombo.SelectedIndex = -1;
+        _recording = false;
+        RecordBtn.Content = "开始硬件录制";
         MacroSlotCombo.Items.Clear();
         foreach (var m in macros)
             MacroSlotCombo.Items.Add(m.TriggerKey);
@@ -41,8 +51,11 @@ public sealed partial class MacroPage : Page
 
     private void MacroSlotCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_loading || MacroSlotCombo.SelectedIndex < 0) return;
-        BindMacro(App.DeviceManager.ActiveProfile.Macros[MacroSlotCombo.SelectedIndex]);
+        var macros = App.DeviceManager.ActiveProfile.Macros;
+        if (_loading || MacroSlotCombo.SelectedIndex < 0 || MacroSlotCombo.SelectedIndex >= macros.Count) return;
+        _loading = true;
+        BindMacro(macros[MacroSlotCombo.SelectedIndex]);
+        _loading = false;
     }
 
     private void LoopModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -87,20 +100,7 @@ public sealed partial class MacroPage : Page
 
     private async void ApplyMacro_Click(object sender, RoutedEventArgs e)
     {
-        if (_currentMacro == null) return;
-        await App.DeviceManager.SaveLocalProfilesAsync();
-        var dev = App.DeviceManager.ActiveDevice;
-        if (dev == null)
-        {
-            App.MainWindowInstance?.ShowToast("宏步骤已保存", "当前未连接手柄，宏配置已保存至本地方案。", InfoBarSeverity.Warning);
-            return;
-        }
-        if (!dev.SupportsHardwareConfig)
-        {
-            App.MainWindowInstance?.ShowToast("宏步骤已保存", $"已保存至本地方案（{dev.Descriptor.DisplayName} 当前通道不支持板载宏写入）。", InfoBarSeverity.Informational);
-            return;
-        }
-        await dev.ApplyMacroAsync(_currentMacro);
-        App.MainWindowInstance?.ShowToast("宏已写入", $"{_currentMacro.TriggerKey} 共 {_currentMacro.Steps.Count} 个步骤已同步。", InfoBarSeverity.Success);
+        if (_currentMacro is not { } macro) return;
+        await App.DeviceManager.ApplyProfileSectionAsync("宏配置", (dev, profile) => dev.ApplyMacroAsync(macro));
     }
 }

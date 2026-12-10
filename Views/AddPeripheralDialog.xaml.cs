@@ -183,9 +183,18 @@ public sealed partial class AddPeripheralDialog : ContentDialog
                 _ = await App.DeviceManager.BluetoothDiscovery.TryWakeOrConnectAsync(bt.DeviceId, bt.IsBle);
             }
 
-            await App.DeviceManager.AddBluetoothGamepadAsync(bt);
-            App.MainWindowInstance?.ShowToast("蓝牙手柄已添加", $"已接入 {bt.Name}。", InfoBarSeverity.Success);
-            Hide();
+            var (connected, _) = await App.DeviceManager.AddBluetoothGamepadAsync(bt);
+            if (connected)
+            {
+                App.MainWindowInstance?.ShowToast("蓝牙手柄已连接", $"已接入并激活 {bt.Name}。", InfoBarSeverity.Success);
+                Hide();
+            }
+            else
+            {
+                BtStatusText.Text = $"{bt.Name} 已加入列表，但当前处于休眠/未连接状态，请按手柄 Home/电源键唤醒后点击“刷新扫描”。";
+                actionBtn.Content = "重试连接";
+                actionBtn.IsEnabled = true;
+            }
         };
         Grid.SetColumn(actionBtn, 2);
         grid.Children.Add(actionBtn);

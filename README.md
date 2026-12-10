@@ -25,3 +25,15 @@ Requires **.NET 8 SDK** on Windows 10/11 (x64):
 ```powershell
 dotnet build OpenPeripheralHub.csproj -c Debug -p:Platform=x64
 ```
+
+## XIBERIA USB configuration
+
+Open the device under **键盘与鼠标** to read its onboard settings automatically. Use **重新读取** to refresh them manually.
+The app communicates directly with the vendor HID collection.
+
+| Devices | Onboard controls |
+| --- | --- |
+| X7 / X7S USB and supported receivers | Onboard profiles, per-stage X/Y DPI and RGB, active DPI stage, polling rate, six-button remapping, sensor and power options, battery and charging status |
+| GTS68 / GTS68 Pro USB | Onboard profiles, two-layer key remapping, per-key actuation and rapid trigger, per-key RGB, main key lighting effect, speed and brightness, polling rate, keyboard switches |
+
+Reconnect the keyboard if a polling-rate change does not take effect immediately.

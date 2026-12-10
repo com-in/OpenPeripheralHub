@@ -39,6 +39,9 @@ public static class DeviceCatalog
 {
     public static DeviceDescriptor? MatchHid(HidDeviceInfo hid)
     {
+        // A vendor configuration interface must support output reports to be controllable
+        if (hid.OutputReportByteLength == 0) return null;
+
         ProtocolFamily? family = hid.UsagePage switch
         {
             0xFFF0 => ProtocolFamily.StandardHid0F,
@@ -83,19 +86,20 @@ public static class DeviceCatalog
         ushort vid = 0x0000,
         ushort pid = 0x0000,
         bool hasTriggerMotors = false,
-        bool isBle = false) =>
+        bool isBle = false,
+        bool isBluetooth = true) =>
         new(
-            isBle ? "BT-LE" : "BT-HID",
-            string.IsNullOrWhiteSpace(displayName) ? "蓝牙手柄" : displayName,
+            isBluetooth ? (isBle ? "BT-LE" : "BT-HID") : "USB-HID",
+            string.IsNullOrWhiteSpace(displayName) ? (isBluetooth ? "蓝牙手柄" : "HID 手柄") : displayName,
             vid,
             pid,
             0x0001,
-            ConnectionMode.Bluetooth,
+            isBluetooth ? ConnectionMode.Bluetooth : ConnectionMode.Wired,
             ProtocolFamily.BluetoothGamepad,
             HasRgb: false,
             HasScreen: false,
             HasMotion: false,
             HasTriggerMotors: hasTriggerMotors,
             HasBackButtons: false,
-            MaxReportRateHz: isBle ? 125 : 250);
+            MaxReportRateHz: isBluetooth ? (isBle ? 125 : 250) : 500);
 }

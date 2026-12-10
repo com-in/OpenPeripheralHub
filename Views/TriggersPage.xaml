@@ -2,27 +2,24 @@
 <Page
     x:Class="OpenPeripheralHub.Views.TriggersPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:OpenPeripheralHub.Views">
 
-    <ScrollViewer Padding="28,20,28,28">
-        <StackPanel Spacing="18" MaxWidth="1040" HorizontalAlignment="Stretch">
-            <Grid>
-                <TextBlock Text="扳机行程与快速扳机设置" Style="{StaticResource TitleTextBlockStyle}" />
-                <Button Content="应用扳机设置" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Right" Click="ApplyTriggers_Click" />
-            </Grid>
+    <ScrollViewer Padding="24,20,24,32" HorizontalScrollMode="Disabled">
+        <StackPanel Spacing="18" MaxWidth="940" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="8">
+                <TextBlock Text="扳机设置" Style="{StaticResource WorkspaceTitleStyle}" />
+                <Button Content="应用扳机设置" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" Click="ApplyTriggers_Click" />
+            </StackPanel>
 
-            <Grid ColumnSpacing="18">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+            <local:ResponsivePair Spacing="14" MinimumColumnWidth="300">
 
-                <Border Grid.Column="0" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="18">
+                <Border Style="{StaticResource SurfaceCardStyle}">
                     <StackPanel Spacing="14">
                         <TextBlock Text="左扳机 (LT)" Style="{StaticResource SubtitleTextBlockStyle}" />
                         <Slider x:Name="LtMinSlider" Header="起始死区 (%)" Minimum="0" Maximum="50" ValueChanged="Param_Changed" />
                         <Slider x:Name="LtMaxSlider" Header="有效最大行程 (%)" Minimum="50" Maximum="100" ValueChanged="Param_Changed" />
-                        <ToggleSwitch x:Name="LtHairToggle" Header="快速扳机模式 (Hair Trigger / 微动触发)" Toggled="Toggle_Changed" />
+                        <ToggleSwitch x:Name="LtHairToggle" Header="快速扳机" Toggled="Toggle_Changed" />
                         <ComboBox x:Name="LtVibCombo" Header="扳机马达同步模式" HorizontalAlignment="Stretch" SelectionChanged="Combo_Changed">
                             <ComboBoxItem Content="关闭" />
                             <ComboBoxItem Content="跟随握把马达同步" />
@@ -31,12 +28,12 @@
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="18">
+                <Border Style="{StaticResource SurfaceCardStyle}">
                     <StackPanel Spacing="14">
                         <TextBlock Text="右扳机 (RT)" Style="{StaticResource SubtitleTextBlockStyle}" />
                         <Slider x:Name="RtMinSlider" Header="起始死区 (%)" Minimum="0" Maximum="50" ValueChanged="Param_Changed" />
                         <Slider x:Name="RtMaxSlider" Header="有效最大行程 (%)" Minimum="50" Maximum="100" ValueChanged="Param_Changed" />
-                        <ToggleSwitch x:Name="RtHairToggle" Header="快速扳机模式 (Hair Trigger / 微动触发)" Toggled="Toggle_Changed" />
+                        <ToggleSwitch x:Name="RtHairToggle" Header="快速扳机" Toggled="Toggle_Changed" />
                         <ComboBox x:Name="RtVibCombo" Header="扳机马达同步模式" HorizontalAlignment="Stretch" SelectionChanged="Combo_Changed">
                             <ComboBoxItem Content="关闭" />
                             <ComboBoxItem Content="跟随握把马达同步" />
@@ -44,7 +41,7 @@
                         </ComboBox>
                     </StackPanel>
                 </Border>
-            </Grid>
+            </local:ResponsivePair>
         </StackPanel>
     </ScrollViewer>
 </Page>

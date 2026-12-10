@@ -1,8 +1,8 @@
 using System;
-using Microsoft.UI;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using OpenPeripheralHub.Models;
 using OpenPeripheralHub.Views;
@@ -12,84 +12,82 @@ namespace OpenPeripheralHub;
 
 public sealed partial class MainWindow : Window
 {
+    private readonly DispatcherQueueTimer _toastTimer;
+
     public MainWindow()
     {
         InitializeComponent();
+        _toastTimer = DispatcherQueue.CreateTimer();
+        _toastTimer.Interval = TimeSpan.FromSeconds(3);
+        _toastTimer.IsRepeating = false;
+        _toastTimer.Tick += (_, _) => StatusToast.IsOpen = false;
         ExtendsContentIntoTitleBar = true;
-        SetTitleBar(AppTitleBar);
+        SetTitleBar(TitleBarDragRegion);
 
-        try
-        {
-            AppWindow.Resize(new SizeInt32(1260, 820));
-        }
-        catch { }
+        RootGrid.Loaded += SetInitialWindowBounds;
 
-        App.DeviceManager.ActiveDeviceChanged += UpdateHeader;
-        App.DeviceManager.LiveStateUpdated += OnLiveStateUpdated;
+        Closed += OnWindowClosed;
 
         NavView.SelectedItem = NavView.MenuItems[0];
-        ContentFrame.Navigate(typeof(HomePage));
+        NavigatePageOnly("Home");
 
         _ = InitializeDevicesAsync();
     }
 
+    private void SetInitialWindowBounds(object sender, RoutedEventArgs e)
+    {
+        RootGrid.Loaded -= SetInitialWindowBounds;
+        double scale = RootGrid.XamlRoot.RasterizationScale;
+        var workArea = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        if (workArea.Width <= 0 || workArea.Height <= 0) return;
+
+        int width = Math.Min(Math.Max(1360, (int)Math.Round(1160 * scale)), workArea.Width);
+        int height = Math.Min(Math.Max(880, (int)Math.Round(710 * scale)), workArea.Height);
+        AppWindow.MoveAndResize(new RectInt32(workArea.X + (workArea.Width - width) / 2,
+            workArea.Y + (workArea.Height - height) / 2, width, height));
+    }
     private async System.Threading.Tasks.Task InitializeDevicesAsync()
     {
         await App.DeviceManager.ScanAndConnectAsync();
-        UpdateHeader();
     }
 
-    private void UpdateHeader()
+    private bool _isClosed;
+    private bool _selectingNavigationItem;
+
+    private async void OnWindowClosed(object sender, WindowEventArgs args)
     {
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            var dev = App.DeviceManager.ActiveDevice;
-            if (dev == null)
-            {
-                DeviceBadgeText.Text = "未连接设备";
-                BatteryBadgeText.Text = "--%";
-                StatusDot.Fill = new SolidColorBrush(ColorHelper.FromArgb(255, 196, 127, 23));
-                return;
-            }
-
-            string modeLabel = dev.Descriptor.Mode switch
-            {
-                ConnectionMode.Bluetooth => "蓝牙",
-                ConnectionMode.Wireless => "无线",
-                ConnectionMode.Wired => "USB",
-                ConnectionMode.XInput => "XInput",
-                _ => "HID"
-            };
-            DeviceBadgeText.Text = $"{dev.Descriptor.DisplayName} · {modeLabel}";
-
-            StatusDot.Fill = dev.Descriptor.Mode switch
-            {
-                ConnectionMode.Bluetooth => new SolidColorBrush(ColorHelper.FromArgb(255, 0, 120, 215)),
-                _ => new SolidColorBrush(ColorHelper.FromArgb(255, 16, 137, 62))
-            };
-        });
-    }
-
-    private void OnLiveStateUpdated(GamepadLiveState state)
-    {
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            string charge = state.ChargeState == 1 ? " ⚡" : "";
-            BatteryBadgeText.Text = $"{state.BatteryLevel}%{charge}";
-        });
+        _isClosed = true;
+        _toastTimer.Stop();
+        await App.DeviceManager.ShutdownAsync();
     }
 
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
+        if (_selectingNavigationItem) return;
         if (args.SelectedItemContainer?.Tag is not string tag) return;
         NavigatePageOnly(tag);
     }
 
     public void NavigateToTag(string tag)
     {
-        if (TrySelectNavItem(NavView.MenuItems, tag))
-            return;
+        SelectNavigationItem(tag);
         NavigatePageOnly(tag);
+    }
+
+    private void SelectNavigationItem(string tag)
+    {
+        _selectingNavigationItem = true;
+        try
+        {
+            if (!TrySelectNavItem(NavView.MenuItems, tag) &&
+                !TrySelectNavItem(NavView.FooterMenuItems, tag) &&
+                tag.StartsWith("Home:", StringComparison.Ordinal))
+                TrySelectNavItem(NavView.MenuItems, "Home");
+        }
+        finally
+        {
+            _selectingNavigationItem = false;
+        }
     }
 
     private bool TrySelectNavItem(System.Collections.Generic.IList<object> items, string tag)
@@ -111,6 +109,15 @@ public sealed partial class MainWindow : Window
             }
         }
         return false;
+    }
+
+    public void NavigateToInputConfig(PeripheralItem item)
+    {
+        SelectNavigationItem("InputConfig");
+        if (ContentFrame.Content is InputPeripheralConfigPage page)
+            page.SelectPeripheral(item.Id);
+        else
+            ContentFrame.Navigate(typeof(InputPeripheralConfigPage), item.Id, new EntranceNavigationTransitionInfo());
     }
 
     private void NavigatePageOnly(string tag)
@@ -137,35 +144,15 @@ public sealed partial class MainWindow : Window
             "Lighting" => typeof(LightingPage),
             "Motion" => typeof(MotionPage),
             "Macro" => typeof(MacroPage),
+            "InputConfig" => typeof(InputPeripheralConfigPage),
             "DiagnosticsDfu" => typeof(DiagnosticsDfuPage),
+            "About" => typeof(AboutPage),
             _ => typeof(HomePage)
         };
         if (ContentFrame.CurrentSourcePageType != pageType)
         {
             ContentFrame.Navigate(pageType, null, new EntranceNavigationTransitionInfo());
         }
-    }
-
-    private async void SaveToHardwareButton_Click(object sender, RoutedEventArgs e)
-    {
-        await App.DeviceManager.SaveLocalProfilesAsync();
-        var dev = App.DeviceManager.ActiveDevice;
-        if (dev == null)
-        {
-            ShowToast("配置已保存到本地", $"当前未连接手柄，[{App.DeviceManager.ActiveProfile.Name}] 已本地保存，连接设备后可同步写入。", InfoBarSeverity.Warning);
-            return;
-        }
-        await dev.SaveProfileAsync(App.DeviceManager.ActiveProfile);
-        if (dev.SupportsHardwareConfig)
-            ShowToast("配置已写入", $"已将 [{App.DeviceManager.ActiveProfile.Name}] 同步至 {dev.Descriptor.DisplayName}。", InfoBarSeverity.Success);
-        else
-            ShowToast("配置已保存至本地", $"{dev.Descriptor.DisplayName} 当前通过标准 {dev.Descriptor.Mode} 通道连接，不支持写入私有板载配置，已保存在本地方案中。", InfoBarSeverity.Informational);
-    }
-
-    private async void RescanButton_Click(object sender, RoutedEventArgs e)
-    {
-        await App.DeviceManager.ScanAndConnectAsync();
-        ShowToast("设备扫描完成", $"共发现 {App.DeviceManager.AllPeripherals.Count} 台外设，当前设备：{App.DeviceManager.ActiveDevice?.Descriptor.DisplayName}", InfoBarSeverity.Informational);
     }
 
     private void ThemeToggleButton_Click(object sender, RoutedEventArgs e)
@@ -185,12 +172,16 @@ public sealed partial class MainWindow : Window
 
     public void ShowToast(string title, string message, InfoBarSeverity severity = InfoBarSeverity.Informational)
     {
-        DispatcherQueue.TryEnqueue(() =>
+        if (_isClosed) return;
+        DispatcherQueue?.TryEnqueue(() =>
         {
+            if (_isClosed) return;
             StatusToast.Title = title;
             StatusToast.Message = message;
             StatusToast.Severity = severity;
             StatusToast.IsOpen = true;
+            _toastTimer.Stop();
+            _toastTimer.Start();
         });
     }
 }

@@ -11,7 +11,12 @@ public sealed partial class MotorsPage : Page
     public MotorsPage()
     {
         InitializeComponent();
-        Loaded += (_, _) => LoadData();
+        Loaded += (_, _) =>
+        {
+            App.DeviceManager.ActiveProfileChanged += LoadData;
+            LoadData();
+        };
+        Unloaded += (_, _) => App.DeviceManager.ActiveProfileChanged -= LoadData;
     }
 
     private void LoadData()
@@ -37,27 +42,16 @@ public sealed partial class MotorsPage : Page
 
     private async void ApplyMotors_Click(object sender, RoutedEventArgs e)
     {
-        await App.DeviceManager.SaveLocalProfilesAsync();
-        var dev = App.DeviceManager.ActiveDevice;
-        if (dev != null && dev.SupportsHardwareConfig)
-        {
-            await dev.ApplyMotorsAsync(App.DeviceManager.ActiveProfile);
-            App.MainWindowInstance?.ShowToast("马达强度已应用", "四通道震动强度配置已写入手柄。", InfoBarSeverity.Success);
-        }
-        else if (dev != null)
-        {
-            App.MainWindowInstance?.ShowToast("马达强度已保存", $"已保存至本地方案（{dev.Descriptor.DisplayName} 支持震动测试，当前通道不支持板载档位写入）。", InfoBarSeverity.Informational);
-        }
-        else
-        {
-            App.MainWindowInstance?.ShowToast("马达强度已保存", "当前未连接手柄，设置已保存至本地方案。", InfoBarSeverity.Warning);
-        }
+        await App.DeviceManager.ApplyProfileSectionAsync("马达设置", (dev, profile) => dev.ApplyMotorsAsync(profile));
     }
 
     private async void TestLeft_Click(object sender, RoutedEventArgs e)
     {
         if (App.DeviceManager.ActiveDevice != null)
-            await App.DeviceManager.ActiveDevice.TestVibrationAsync(200, 0, 500);
+        {
+            var (l, _) = Services.GamepadSignalProcessor.ScaleVibration(255, 0, App.DeviceManager.ActiveProfile.Motors);
+            await App.DeviceManager.ActiveDevice.TestVibrationAsync(l, 0, 500);
+        }
         else
             App.MainWindowInstance?.ShowToast("未连接手柄", "请先在主页连接手柄后再测试震动。", InfoBarSeverity.Warning);
     }
@@ -65,7 +59,10 @@ public sealed partial class MotorsPage : Page
     private async void TestRight_Click(object sender, RoutedEventArgs e)
     {
         if (App.DeviceManager.ActiveDevice != null)
-            await App.DeviceManager.ActiveDevice.TestVibrationAsync(0, 200, 500);
+        {
+            var (_, r) = Services.GamepadSignalProcessor.ScaleVibration(0, 255, App.DeviceManager.ActiveProfile.Motors);
+            await App.DeviceManager.ActiveDevice.TestVibrationAsync(0, r, 500);
+        }
         else
             App.MainWindowInstance?.ShowToast("未连接手柄", "请先在主页连接手柄后再测试震动。", InfoBarSeverity.Warning);
     }
@@ -73,7 +70,10 @@ public sealed partial class MotorsPage : Page
     private async void TestBoth_Click(object sender, RoutedEventArgs e)
     {
         if (App.DeviceManager.ActiveDevice != null)
-            await App.DeviceManager.ActiveDevice.TestVibrationAsync(255, 255, 600);
+        {
+            var (l, r) = Services.GamepadSignalProcessor.ScaleVibration(255, 255, App.DeviceManager.ActiveProfile.Motors);
+            await App.DeviceManager.ActiveDevice.TestVibrationAsync(l, r, 600);
+        }
         else
             App.MainWindowInstance?.ShowToast("未连接手柄", "请先在主页连接手柄后再测试震动。", InfoBarSeverity.Warning);
     }

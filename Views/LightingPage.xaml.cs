@@ -31,7 +31,7 @@ public sealed partial class LightingPage : Page
         App.DeviceManager.ActiveProfileChanged -= OnContextChanged;
     }
 
-    private void OnContextChanged() => DispatcherQueue.TryEnqueue(LoadData);
+    private void OnContextChanged() => LoadData();
 
     private void LoadData()
     {
@@ -146,20 +146,6 @@ public sealed partial class LightingPage : Page
 
     private async void ApplyLighting_Click(object sender, RoutedEventArgs e)
     {
-        await App.DeviceManager.SaveLocalProfilesAsync();
-        var dev = App.DeviceManager.ActiveDevice;
-        if (dev != null && dev.SupportsHardwareConfig && dev.Descriptor.HasRgb)
-        {
-            await dev.ApplyLightingAsync(App.DeviceManager.ActiveProfile);
-            App.MainWindowInstance?.ShowToast("灯效已更新", $"RGB 模式与色彩 ({ColorHexText.Text}) 已同步至 {dev.Descriptor.DisplayName}。", InfoBarSeverity.Success);
-        }
-        else if (dev != null)
-        {
-            App.MainWindowInstance?.ShowToast("灯效设置已保存", $"已保存至本地方案（{dev.Descriptor.DisplayName} 当前通道不支持硬件 RGB 写入）。", InfoBarSeverity.Informational);
-        }
-        else
-        {
-            App.MainWindowInstance?.ShowToast("灯效设置已保存", "当前未连接手柄，设置已保存至本地方案。", InfoBarSeverity.Warning);
-        }
+        await App.DeviceManager.ApplyProfileSectionAsync("灯效设置", (dev, profile) => dev.ApplyLightingAsync(profile), d => d.HasRgb);
     }
 }

@@ -5,25 +5,26 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:models="using:OpenPeripheralHub.Models">
 
-    <ScrollViewer Padding="28,20,28,28">
-        <StackPanel Spacing="16" MaxWidth="1040" HorizontalAlignment="Stretch">
-            <Grid>
-                <TextBlock Text="按键映射与十字键设置" Style="{StaticResource TitleTextBlockStyle}" />
-                <Button Content="应用按键映射" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Right" Click="ApplyMapping_Click" />
-            </Grid>
+    <ScrollViewer Padding="24,20,24,32" HorizontalScrollMode="Disabled">
+        <StackPanel Spacing="16" MaxWidth="940" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="8">
+                <TextBlock Text="按键映射" Style="{StaticResource WorkspaceTitleStyle}" />
+                <Button Content="应用按键映射" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" Click="ApplyMapping_Click" />
+            </StackPanel>
 
-            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
-                <StackPanel Orientation="Horizontal" Spacing="32">
+            <Border Style="{StaticResource SurfaceCardStyle}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="十字键" Style="{StaticResource SubtitleTextBlockStyle}" />
                     <ToggleSwitch x:Name="DpadLockToggle" Header="十字键斜向锁 (4向模式)" Toggled="DpadOption_Toggled" />
                     <ToggleSwitch x:Name="SwapDpadToggle" Header="十字键与左摇杆互换" Toggled="DpadOption_Toggled" />
                 </StackPanel>
             </Border>
 
-            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
+            <Border Style="{StaticResource SurfaceCardStyle}">
                 <Grid ColumnSpacing="16">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="260" />
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="2*" />
+                        <ColumnDefinition Width="3*" />
                     </Grid.ColumnDefinitions>
 
                     <ListView x:Name="KeyListView" Grid.Column="0" Height="420" SelectionChanged="KeyListView_SelectionChanged">
@@ -31,11 +32,11 @@
                             <DataTemplate x:DataType="models:KeyMappingItem">
                                 <Grid Padding="6,4">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="95" />
+                                        <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{x:Bind SourceKey, Mode=OneWay}" FontWeight="SemiBold" />
-                                    <TextBlock Grid.Column="1" Text="{x:Bind TargetKey, Mode=OneWay}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    <TextBlock Text="{x:Bind SourceKey, Mode=OneWay}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind TargetKey, Mode=OneWay}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" TextTrimming="CharacterEllipsis" />
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>
@@ -43,7 +44,7 @@
 
                     <StackPanel Grid.Column="1" Spacing="14" Padding="8,0">
                         <TextBlock x:Name="SelectedKeyHeader" Text="选择左侧按键进行编辑" Style="{StaticResource SubtitleTextBlockStyle}" />
-                        <ComboBox x:Name="TargetTypeCombo" Header="映射类型" Width="260" SelectionChanged="TargetTypeCombo_SelectionChanged">
+                        <ComboBox x:Name="TargetTypeCombo" Header="映射类型" HorizontalAlignment="Stretch" SelectionChanged="TargetTypeCombo_SelectionChanged">
                             <ComboBoxItem Content="Gamepad" />
                             <ComboBoxItem Content="Keyboard" />
                             <ComboBoxItem Content="Mouse" />
@@ -51,9 +52,9 @@
                             <ComboBoxItem Content="Shift" />
                             <ComboBoxItem Content="Disabled" />
                         </ComboBox>
-                        <TextBox x:Name="TargetKeyBox" Header="目标键值 (例如 A, LB, Space, LeftClick, Macro1)" Width="260" HorizontalAlignment="Left" TextChanged="TargetKeyBox_TextChanged" />
-                        <Slider x:Name="TurboSlider" Header="连发频率 Turbo (Hz, 0=关闭)" Minimum="0" Maximum="25" StepFrequency="5" Width="260" HorizontalAlignment="Left" ValueChanged="TurboSlider_ValueChanged" />
-                        <ToggleSwitch x:Name="TogglePressSwitch" Header="按下切换锁定 (Toggle On Press)" Toggled="TogglePressSwitch_Toggled" />
+                        <TextBox x:Name="TargetKeyBox" Header="目标键值" PlaceholderText="例如 A、Space" TextChanged="TargetKeyBox_TextChanged" />
+                        <Slider x:Name="TurboSlider" Header="连发频率（Hz）" Minimum="0" Maximum="25" StepFrequency="5" ValueChanged="TurboSlider_ValueChanged" />
+                        <ToggleSwitch x:Name="TogglePressSwitch" Header="按下切换锁定" Toggled="TogglePressSwitch_Toggled" />
                     </StackPanel>
                 </Grid>
             </Border>

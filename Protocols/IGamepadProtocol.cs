@@ -21,7 +21,8 @@ public interface IGamepadProtocol : IAsyncDisposable
     Task SendHeartbeatAsync(bool isTestMode = false);
     Task<string> ReadFirmwareVersionAsync();
     Task SwitchProfileAsync(int profileIndex);
-    Task SaveProfileAsync(GamepadProfile profile);
+    Task<bool> SaveProfileAsync(GamepadProfile profile);
+    int FailedWriteCount => 0;
     Task ResetProfileAsync(int profileIndex);
 
     Task ApplySticksAsync(GamepadProfile profile);

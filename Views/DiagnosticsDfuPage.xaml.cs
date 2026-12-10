@@ -17,43 +17,52 @@ public sealed partial class DiagnosticsDfuPage : Page
         Unloaded += OnUnloaded;
     }
 
+    private bool _loading;
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        _loading = true;
+        TestModeToggle.IsOn = false;
+        _loading = false;
+
         PacketLogList.ItemsSource = App.DeviceManager.PacketLogs;
         App.DeviceManager.LiveStateUpdated += OnLiveStateUpdated;
         App.DeviceManager.DfuService.ProgressChanged += OnDfuProgress;
+        OnLiveStateUpdated(App.DeviceManager.LatestState);
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs e)
+    private async void OnUnloaded(object sender, RoutedEventArgs e)
     {
         App.DeviceManager.LiveStateUpdated -= OnLiveStateUpdated;
         App.DeviceManager.DfuService.ProgressChanged -= OnDfuProgress;
+        if (TestModeToggle.IsOn && App.DeviceManager.ActiveDevice != null)
+        {
+            try { await App.DeviceManager.ActiveDevice.SendHeartbeatAsync(false); } catch { }
+        }
     }
 
     private void OnLiveStateUpdated(GamepadLiveState s)
     {
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            Canvas.SetLeft(LsDot, 54 + s.LeftStickX * 50);
-            Canvas.SetTop(LsDot, 54 - s.LeftStickY * 50);
-            LsCoordText.Text = $"LS: {s.LeftStickX:F2}, {s.LeftStickY:F2}";
+        var raw = App.DeviceManager.LatestRawState;
+        Canvas.SetLeft(LsDot, 54 + s.LeftStickX * 50);
+        Canvas.SetTop(LsDot, 54 - s.LeftStickY * 50);
+        LsCoordText.Text = $"LS: {s.LeftStickX:F2}, {s.LeftStickY:F2} (Raw {raw.LeftStickX:F2}, {raw.LeftStickY:F2})";
 
-            Canvas.SetLeft(RsDot, 54 + s.RightStickX * 50);
-            Canvas.SetTop(RsDot, 54 - s.RightStickY * 50);
-            RsCoordText.Text = $"RS: {s.RightStickX:F2}, {s.RightStickY:F2}";
+        Canvas.SetLeft(RsDot, 54 + s.RightStickX * 50);
+        Canvas.SetTop(RsDot, 54 - s.RightStickY * 50);
+        RsCoordText.Text = $"RS: {s.RightStickX:F2}, {s.RightStickY:F2} (Raw {raw.RightStickX:F2}, {raw.RightStickY:F2})";
 
-            LtProgress.Value = s.LeftTrigger * 100.0;
-            RtProgress.Value = s.RightTrigger * 100.0;
-            GyroText.Text = $"陀螺仪: X={s.GyroX:F1}°  Y={s.GyroY:F1}°  Z={s.GyroZ:F1}°";
-            PressedBtnsText.Text = s.PressedButtons.Count > 0
-                ? $"当前按下按键: {string.Join(", ", s.PressedButtons)}"
-                : "当前按下按键: 无";
-        });
+        LtProgress.Value = s.LeftTrigger * 100.0;
+        RtProgress.Value = s.RightTrigger * 100.0;
+        GyroText.Text = $"陀螺仪: X={s.GyroX:F1}°  Y={s.GyroY:F1}°  Z={s.GyroZ:F1}°";
+        PressedBtnsText.Text = s.PressedButtons.Count > 0
+            ? $"当前按下按键: {string.Join(", ", s.PressedButtons)}"
+            : "当前按下按键: 无";
     }
 
     private void OnDfuProgress(int percent, string message)
     {
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue?.TryEnqueue(() =>
         {
             DfuProgress.Value = percent;
             DfuStatusText.Text = message;
@@ -62,8 +71,16 @@ public sealed partial class DiagnosticsDfuPage : Page
 
     private async void TestModeToggle_Toggled(object sender, RoutedEventArgs e)
     {
-        if (App.DeviceManager.ActiveDevice != null)
-            await App.DeviceManager.ActiveDevice.SendHeartbeatAsync(TestModeToggle.IsOn);
+        if (_loading) return;
+        if (App.DeviceManager.ActiveDevice == null)
+        {
+            _loading = true;
+            TestModeToggle.IsOn = false;
+            _loading = false;
+            App.MainWindowInstance?.ShowToast("未连接手柄", "请先在主页连接手柄后再开启测试模式。", InfoBarSeverity.Warning);
+            return;
+        }
+        await App.DeviceManager.ActiveDevice.SendHeartbeatAsync(TestModeToggle.IsOn);
     }
 
     private async void StartStickCal_Click(object sender, RoutedEventArgs e)
