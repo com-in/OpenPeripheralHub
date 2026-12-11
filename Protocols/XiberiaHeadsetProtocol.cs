@@ -17,14 +17,23 @@ internal sealed class XiberiaHeadsetProtocol(HidDeviceInfo endpoint) : IAudioBoa
     public async Task<XiberiaHeadsetSettings> ReadAsync()
     {
         using var hid = new HidRequestSession(endpoint);
-        return await ReadAsync(hid);
+        var state = await ReadAsync(hid);
+        if (state.Battery.HasValue) return state;
+        try
+        {
+            byte[] response = await SendAsync(hid, 9, [0]);
+            if (response.Length > 0 && response[0] <= 100)
+                return state with { Battery = response[0] };
+        }
+        catch (TimeoutException) { } // Older revisions can expose battery only through the handshake.
+        return state;
     }
 
     public async Task<AudioBoardState> ReadSettingsAsync()
     {
         var state = await ReadAsync();
         var flags = new List<string>();
-        if (state.Battery is int percent) flags.Add($"电量 {percent}%");
+        flags.Add(state.Battery is int percent ? $"电量 {percent}%" : "电量未知");
         flags.Add(state.MicEnabled ? "麦克风已开启" : "麦克风已静音");
         if (state.MicMonitoring) flags.Add("监听");
         if (state.MicBoost) flags.Add("增益");

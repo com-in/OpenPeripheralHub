@@ -19,6 +19,7 @@ public sealed partial class MchoseSettingsPanel : UserControl
     {
         InitializeComponent();
         MousePolling.ItemsSource = MchoseMouseProtocol.PollingRates;
+        LiftOffDistance.ItemsSource = MchoseMouseProtocol.LiftOffDistances;
         LightEffect.ItemsSource = new[]
         {
             "关闭", "常亮", "呼吸", "循环", "左右循环", "上下循环", "彩虹箭形", "由外向内", "双向扩散",
@@ -38,6 +39,7 @@ public sealed partial class MchoseSettingsPanel : UserControl
         _mouse = mouse;
         _keyboard = keyboard;
         _mouseSettings = null;
+        ClearLiftOff();
         _keyWasRead = false;
         _pendingRead = path != null;
         Visibility = _pendingRead ? Visibility.Visible : Visibility.Collapsed;
@@ -85,16 +87,61 @@ public sealed partial class MchoseSettingsPanel : UserControl
         }
     }
 
-    private void BindMouse(MchoseMouseSettings settings)
+    private void BindMouse(MchoseMouseSettings settings, int? editedStage = null)
     {
+        if (_mouseSettings?.Profile != settings.Profile) ClearLiftOff();
         _mouseSettings = settings;
         MouseProfile.SelectedIndex = settings.Profile;
         MousePolling.SelectedIndex = settings.PollingIndex < MchoseMouseProtocol.PollingRates.Count ? settings.PollingIndex : -1;
-        DpiX.Value = settings.DpiX;
-        DpiY.Value = settings.DpiY ?? double.NaN;
-        DpiY.Visibility = settings.DpiY.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        DpiStage.ItemsSource = Enumerable.Range(1, settings.StageCount).ToArray();
+        DpiStage.SelectedIndex = editedStage is int stage && stage < settings.StageCount ? stage : settings.Stage;
+        RefreshDpiFields();
+        DpiY.Visibility = settings.Vertical != null ? Visibility.Visible : Visibility.Collapsed;
         MouseFields.Visibility = Visibility.Visible;
         StatusText.Text = $"方案 {settings.Profile + 1} · DPI 档位 {settings.Stage + 1}";
+    }
+
+    private void ClearLiftOff()
+    {
+        LiftOffDistance.SelectedIndex = -1;
+        LiftOffDistance.IsEnabled = SaveLiftOff.IsEnabled = false;
+    }
+
+    private async void ReadLiftOff_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mouse is not { } mouse || _mouseSettings is not { } current) return;
+        ClearLiftOff();
+        await RunAsync(async () =>
+        {
+            int index = await mouse.ReadLiftOffDistanceAsync(current.Profile);
+            if (_mouse != mouse) return;
+            LiftOffDistance.SelectedIndex = index;
+            LiftOffDistance.IsEnabled = SaveLiftOff.IsEnabled = true;
+            StatusText.Text = "已读取静默高度。";
+        });
+    }
+
+    private async void ApplyLiftOff_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mouse is not { } mouse || _mouseSettings is not { } current || LiftOffDistance.SelectedIndex < 0) return;
+        int index = LiftOffDistance.SelectedIndex;
+        await RunAsync(async () =>
+        {
+            int verified = await mouse.SetLiftOffDistanceAsync(current.Profile, index);
+            if (_mouse != mouse) return;
+            LiftOffDistance.SelectedIndex = verified;
+            StatusText.Text = "静默高度已写入并校验。";
+        });
+    }
+
+    private void DpiStage_SelectionChanged(object sender, SelectionChangedEventArgs e) => RefreshDpiFields();
+
+    private void RefreshDpiFields()
+    {
+        int stage = DpiStage.SelectedIndex;
+        if (_mouseSettings is not { } settings || stage < 0 || stage >= settings.StageCount) return;
+        DpiX.Value = settings.Horizontal[stage];
+        DpiY.Value = settings.Vertical?[stage] is ushort y ? y : double.NaN;
     }
 
     private async Task RunAsync(Func<Task> operation)
@@ -144,13 +191,24 @@ public sealed partial class MchoseSettingsPanel : UserControl
     private async void ApplyDpi_Click(object sender, RoutedEventArgs e)
     {
         if (_mouse is not { } mouse || _mouseSettings is not { } settings) return;
-        if (!double.IsFinite(DpiX.Value) || (settings.DpiY.HasValue && !double.IsFinite(DpiY.Value))) return;
+        int stage = DpiStage.SelectedIndex;
+        if (stage < 0 || !double.IsFinite(DpiX.Value) || (settings.Vertical != null && !double.IsFinite(DpiY.Value))) return;
         int x = (int)DpiX.Value;
-        int? y = settings.DpiY.HasValue ? (int)DpiY.Value : null;
+        int? y = settings.Vertical != null ? (int)DpiY.Value : null;
         await RunAsync(async () =>
         {
-            await mouse.SetDpiAsync(settings, x, y);
-            var updated = await mouse.ReadAsync();
+            var updated = await mouse.SetDpiAsync(settings, stage, x, y);
+            if (_mouse == mouse) BindMouse(updated, stage);
+        });
+    }
+
+    private async void ActivateDpiStage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mouse is not { } mouse || _mouseSettings is not { } settings || DpiStage.SelectedIndex < 0) return;
+        int stage = DpiStage.SelectedIndex;
+        await RunAsync(async () =>
+        {
+            var updated = await mouse.SelectDpiStageAsync(settings, stage);
             if (_mouse == mouse) BindMouse(updated);
         });
     }

@@ -19,9 +19,18 @@
                 </StackPanel>
                 <ComboBox x:Name="MousePolling" Header="有线回报率（Hz）" />
                 <Button Content="写入有线回报率" Click="ApplyMousePolling_Click" />
-                <NumberBox x:Name="DpiX" Header="当前档 DPI X" Minimum="200" Maximum="50000" />
-                <NumberBox x:Name="DpiY" Header="当前档 DPI Y" Minimum="200" Maximum="50000" />
+                <ComboBox x:Name="DpiStage" Header="编辑 DPI 档位" SelectionChanged="DpiStage_SelectionChanged" />
+                <NumberBox x:Name="DpiX" Header="DPI X" Minimum="200" Maximum="50000" />
+                <NumberBox x:Name="DpiY" Header="DPI Y" Minimum="200" Maximum="50000" />
                 <Button x:Name="ApplyDpiButton" Content="写入 DPI" Style="{StaticResource AccentButtonStyle}" Click="ApplyDpi_Click" />
+                <Button Content="激活所选 DPI 档位" Click="ActivateDpiStage_Click" />
+                <Expander Header="静默高度（LOD）">
+                    <StackPanel Spacing="8">
+                        <Button Content="读取静默高度" Click="ReadLiftOff_Click" />
+                        <ComboBox x:Name="LiftOffDistance" Header="静默高度" IsEnabled="False" />
+                        <Button x:Name="SaveLiftOff" Content="写入静默高度" IsEnabled="False" Click="ApplyLiftOff_Click" />
+                    </StackPanel>
+                </Expander>
               </StackPanel>
             </ContentControl>
             <ContentControl x:Name="KeyboardFields" HorizontalContentAlignment="Stretch" Visibility="Collapsed">

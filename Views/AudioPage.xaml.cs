@@ -131,6 +131,7 @@ public sealed partial class AudioPage : Page
             McPointEnabled.IsEnabled = McTotalGain.IsEnabled = McSavePoint.IsEnabled = McReadPoint.IsEnabled && _mcPointRead;
         McReadEq.IsEnabled = isMc && BoardApplyButton.IsEnabled;
         McSaveEq.IsEnabled = McPresetName.IsEnabled = McReadEq.IsEnabled && _mcEqRead;
+        McRestoreEq.IsEnabled = McSaveEq.IsEnabled;
         foreach (var gain in _mcGains) gain.IsEnabled = McSaveEq.IsEnabled;
         McReadSleep.IsEnabled = isMc && !_boardBusy;
         McSaveSleep.IsEnabled = McSleepMinutes.IsEnabled = McReadSleep.IsEnabled && _mcSleepRead;
@@ -225,12 +226,23 @@ public sealed partial class AudioPage : Page
     private async void McReadEq_Click(object sender, RoutedEventArgs e)
     {
         int mode = BoardEq.SelectedIndex;
-        await RunMcAsync(board => board.ReadEqualizerAsync(mode), preset =>
-        {
-            McPresetName.Text = preset.Name;
-            for (int i = 0; i < _mcGains.Length; i++) _mcGains[i].Value = preset.Gains[i] / 10.0;
-            _mcEqRead = true;
-        }, "已读取所选预设。");
+        await RunMcAsync(board => board.ReadEqualizerAsync(mode), SetMcPreset, "已读取所选预设。");
+    }
+
+    private async void McConfirmRestoreEq_Click(object sender, RoutedEventArgs e)
+    {
+        McRestoreEq.Flyout.Hide();
+        if (!McRestoreEq.IsEnabled) return;
+        int mode = BoardEq.SelectedIndex;
+        ResetMcEqualizer();
+        await RunMcAsync(board => board.RestoreEqualizerAsync(mode), SetMcPreset, "已发送恢复命令并重新读取所选预设。");
+    }
+
+    private void SetMcPreset(MchoseEqPreset preset)
+    {
+        McPresetName.Text = preset.Name;
+        for (int i = 0; i < _mcGains.Length; i++) _mcGains[i].Value = preset.Gains[i] / 10.0;
+        _mcEqRead = true;
     }
 
     private async void McSaveEq_Click(object sender, RoutedEventArgs e)

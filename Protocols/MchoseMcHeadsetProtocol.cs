@@ -14,6 +14,7 @@ internal sealed class MchoseMcHeadsetProtocol(HidDeviceInfo endpoint) : IAudioBo
     private const byte WriteSleep = 26;
     private const byte ReadModeName = 5;
     private const byte WriteModeName = 24;
+    private const byte RestoreMode = 25;
     private const byte ReadEqGains = 253;
     private const byte ReadEqTotalGain = 249;
     private const byte WriteEqPoint = 17;
@@ -66,9 +67,21 @@ internal sealed class MchoseMcHeadsetProtocol(HidDeviceInfo endpoint) : IAudioBo
     {
         ValidateMode(mode);
         using var hid = new HidRequestSession(endpoint);
-        var gains = await ReadGainsAsync(hid, mode);
-        return new MchoseEqPreset(await ReadNameAsync(hid, mode), gains);
+        return await ReadEqualizerAsync(hid, mode);
     }
+
+    public async Task<MchoseEqPreset> RestoreEqualizerAsync(int mode)
+    {
+        ValidateMode(mode);
+        using var hid = new HidRequestSession(endpoint);
+        await ReadEqualizerAsync(hid, mode);
+        await hid.WriteAsync(Encode(ReportId, 2, RestoreMode, [(byte)mode]));
+        await Task.Delay(150);
+        return await ReadEqualizerAsync(hid, mode);
+    }
+
+    private async Task<MchoseEqPreset> ReadEqualizerAsync(HidRequestSession hid, int mode) =>
+        new(await ReadNameAsync(hid, mode), await ReadGainsAsync(hid, mode));
 
     public async Task SaveEqualizerAsync(int mode, MchoseEqPreset preset)
     {

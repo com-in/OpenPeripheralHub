@@ -54,9 +54,9 @@ Reconnect the keyboard if a polling-rate change does not take effect immediately
 | Device | Available controls |
 | --- | --- |
 | MCHOSE GX87 with VIA-enabled USB firmware | Read and write per-layer keycodes and the VIA backlight menu: brightness, effect, speed, hue and saturation |
-| MCHOSE K7 V2 Ultra / Ultra+ (supported USB IDs) | Select an onboard profile, read and write its wired polling rate and current-stage DPI |
+| MCHOSE K7 V2 Ultra / Ultra+ (supported USB IDs) | Select an onboard profile, read and write its wired polling rate and lift-off distance, edit individual DPI stages and select the active stage |
 | MCHOSE S9 Pro, G9 Pro, V9 and V9 Pro (10525:14429 variants) | Read battery and charging state, and select a built-in audio mode |
-| MCHOSE G9 V2, V9 Pro 2 and R9 (supported USB HID interfaces) | Read battery and charging state, select one of three onboard EQ presets, edit the preset name, ten band gains, frequency, Q, filter type, band enable and total gain, and configure auto-shutdown |
+| MCHOSE G9 V2, V9 Pro 2 and R9 (supported USB HID interfaces) | Read battery and charging state, select or restore one of three onboard EQ presets, edit the preset name, ten band gains, frequency, Q, filter type, band enable and total gain, and configure auto-shutdown |
 | MCHOSE G9 V2 | Read and change onboard microphone noise reduction and SPI lighting |
 | MCHOSE S9 Pro and G9 Pro (10525:14429 variants) | Send static, loop, breathing and music lighting programs, including lights off |
 | XIBERIA K06S (supported USB IDs) | Read battery, microphone and prompt-tone status, change onboard EQ presets, and send device volume settings |

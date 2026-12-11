@@ -46,6 +46,16 @@
                                 </Grid.ColumnDefinitions>
                             </Grid>
                             <Button x:Name="McSaveEq" Content="写入所选预设" Click="McSaveEq_Click" IsEnabled="False" />
+                            <Button x:Name="McRestoreEq" Content="恢复所选预设的默认值" IsEnabled="False">
+                                <Button.Flyout>
+                                    <Flyout>
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="恢复会覆盖所选预设的板载 EQ 设置。" TextWrapping="Wrap" />
+                                            <Button Content="确认恢复" Click="McConfirmRestoreEq_Click" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
                         </StackPanel>
                     </Expander>
                     <Expander x:Name="McParametricEq" Header="参数均衡器" HorizontalAlignment="Stretch"
