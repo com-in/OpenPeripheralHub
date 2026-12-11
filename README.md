@@ -62,3 +62,5 @@ Reconnect the keyboard if a polling-rate change does not take effect immediately
 | XIBERIA K06S (supported USB IDs) | Read battery, microphone and prompt-tone status, change onboard EQ presets, and send device volume settings |
 
 Use the Windows capture endpoint in the Audio page to read or change its Windows microphone listening setting. The feature preserves the playback target already configured in Windows.
+
+The Audio page also provides real-time microphone monitoring through OpenPeripheralHub. Refresh the inputs and outputs, select the microphone and headset, and start monitoring. The stream stops when you leave the page.

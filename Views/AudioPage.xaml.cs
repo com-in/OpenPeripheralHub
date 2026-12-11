@@ -51,7 +51,11 @@ public sealed partial class AudioPage : Page
             App.DeviceManager.PeripheralsChanged += RefreshEndpoints;
             RefreshEndpoints();
         };
-        Unloaded += (_, _) => App.DeviceManager.PeripheralsChanged -= RefreshEndpoints;
+        Unloaded += (_, _) =>
+        {
+            App.DeviceManager.PeripheralsChanged -= RefreshEndpoints;
+            StopMonitor("监听已停止。");
+        };
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)

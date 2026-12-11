@@ -21,6 +21,22 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
+            <Border Style="{StaticResource SurfaceCardStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="实时麦克风监听" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <ComboBox x:Name="MonitorInput" Header="麦克风" DisplayMemberPath="Name" HorizontalAlignment="Stretch" />
+                    <ComboBox x:Name="MonitorOutput" Header="监听输出" DisplayMemberPath="Name" HorizontalAlignment="Stretch" />
+                    <Slider x:Name="MonitorGain" Header="监听音量（%）" Minimum="0" Maximum="100" Value="25"
+                            ValueChanged="MonitorGain_ValueChanged" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="MonitorRefresh" Content="刷新设备" Click="MonitorRefresh_Click" />
+                        <Button x:Name="MonitorStart" Content="开始监听" Click="MonitorStart_Click" IsEnabled="False" />
+                        <Button x:Name="MonitorStop" Content="停止" Click="MonitorStop_Click" IsEnabled="False" />
+                    </StackPanel>
+                    <TextBlock x:Name="MonitorStatus" Style="{StaticResource WorkspaceDescriptionStyle}"
+                               Text="刷新设备后选择麦克风和耳机。离开此页会停止监听。" />
+                </StackPanel>
+            </Border>
             <Border x:Name="BoardCard" Style="{StaticResource SurfaceCardStyle}" Visibility="Collapsed">
                 <StackPanel Spacing="12">
                     <TextBlock Text="厂商耳机板载设置" Style="{StaticResource SubtitleTextBlockStyle}" />
