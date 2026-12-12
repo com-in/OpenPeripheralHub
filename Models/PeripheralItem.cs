@@ -58,7 +58,7 @@ public sealed class PeripheralItem
             ? "已连接"
             : IsPairedBluetoothOnly
                 ? "已配对 · 未连接"
-                : "离线";
+                : GamepadProtocol != null ? "待连接" : "离线";
 
     public string BatteryText => FormatBattery(BatteryPercent, BatteryBand);
 

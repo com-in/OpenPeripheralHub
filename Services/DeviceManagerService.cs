@@ -15,7 +15,32 @@ public sealed class DeviceManagerService
     private readonly SemaphoreSlim _deviceLock = new(1, 1);
     private Action<GamepadLiveState>? _activeStateHandler;
     private long _connectionGeneration;
+    private int _writesFailedAtConnect;
     private bool _shuttingDown;
+    private ControllerIdentity? _preferred;
+    internal event Action? ConnectionLost;
+
+    private static ControllerIdentity Identity(IGamepadProtocol device)
+    {
+        var address = device switch
+        {
+            BluetoothGamepadProtocol bt => bt.Address,
+            GenericXInputProtocol x => x.Address,
+            _ => null
+        };
+        var d = device.Descriptor;
+        return new(device.DevicePath, address, d.VendorId, d.ProductId, d.Mode == ConnectionMode.Bluetooth);
+    }
+
+    private static IGamepadProtocol? Resolve(ControllerIdentity? target, IList<IGamepadProtocol> devices)
+    {
+        if (target == null) return null;
+        int index = target.Value.Find(devices.Select(Identity).ToArray());
+        return index < 0 ? null : devices[index];
+    }
+
+    internal bool IsSelected(IGamepadProtocol requested) =>
+        ActiveDevice is { IsConnected: true } active && Resolve(Identity(requested), DiscoveredDevices) == active;
     private List<HidDeviceInfo> _lastHidSnapshot = new();
     public ObservableCollection<IGamepadProtocol> DiscoveredDevices { get; } = new();
     public ObservableCollection<PeripheralItem> AllPeripherals { get; } = new();
@@ -66,10 +91,10 @@ public sealed class DeviceManagerService
     public string? GetActiveDeviceKey()
     {
         if (ActiveDevice == null) return null;
+        if (Identity(ActiveDevice).Address is { Length: > 0 } address)
+            return $"BT_{address}";
         if (ActiveDevice is GenericXInputProtocol xinput)
             return $"XInput_0000_{xinput.SlotIndex:X4}";
-        if (ActiveDevice is BluetoothGamepadProtocol bt && bt.BluetoothInfo != null && !string.IsNullOrEmpty(bt.BluetoothInfo.MacAddress))
-            return $"BT_{bt.BluetoothInfo.MacAddress}";
         var d = ActiveDevice.Descriptor;
         return $"{d.Mode}_{d.VendorId:X4}_{d.ProductId:X4}";
     }
@@ -77,7 +102,10 @@ public sealed class DeviceManagerService
     private void LoadProfilesForActiveDevice()
     {
         var key = GetActiveDeviceKey();
-        var saved = App.ProfileStorage.LoadAllProfiles(key) ?? App.ProfileStorage.LoadAllProfiles() ?? CreateDefaultProfiles();
+        var saved = App.ProfileStorage.LoadAllProfiles(key);
+        if (saved == null && ActiveDevice is GenericXInputProtocol slot && slot.Address is { Length: > 0 })
+            saved = App.ProfileStorage.LoadAllProfiles($"XInput_0000_{slot.SlotIndex:X4}");
+        saved ??= App.ProfileStorage.LoadAllProfiles() ?? CreateDefaultProfiles();
         int index = Math.Clamp(ActiveProfile.ProfileIndex, 0, saved.Count - 1);
         Profiles.Clear();
         foreach (var profile in saved)
@@ -135,13 +163,13 @@ public sealed class DeviceManagerService
                 .Select(h => (h.VendorId, h.ProductId))
                 .ToHashSet();
 
-            var xinputSlots = GenericXInputProtocol.EnumerateConnectedSlots();
-
             // 1. Vendor-defined HID Gamepad Configuration Interfaces (0xFFF0 / 0xFF7A / 0xFFFF)
             // Prefer bidirectional interfaces (both Input & Output reports > 0)
             foreach (var hid in allHid
                 .Where(h => h.OutputReportByteLength > 0)
-                .OrderByDescending(h => h.InputReportByteLength > 0))
+                .OrderByDescending(h => h.InputReportByteLength > 0)
+                .ThenByDescending(h => h.InputReportByteLength >= 32 && h.OutputReportByteLength >= 32)
+                .ThenBy(h => h.DevicePath, StringComparer.OrdinalIgnoreCase))
             {
                 if (hid.VendorId == 0 && hid.ProductId == 0) continue;
                 var pair = (hid.VendorId, hid.ProductId);
@@ -160,7 +188,6 @@ public sealed class DeviceManagerService
                 if (matchedGamepads.Any(m =>
                     m.Descriptor.VendorId == desc.VendorId &&
                     m.Descriptor.ProductId == desc.ProductId &&
-                    m.Descriptor.UsagePage == desc.UsagePage &&
                     m.Descriptor.Mode == desc.Mode))
                     continue;
 
@@ -176,15 +203,17 @@ public sealed class DeviceManagerService
             }
 
             // 2. Fetch WinRT Paired Bluetooth Gamepads first so we can merge with HID by MAC/Name
-            var rawControllers = SafeGetRawControllers();
             var pairedBtGamepads = await BluetoothDiscovery.GetPairedBluetoothGamepadsAsync();
+            var rawControllers = SafeGetRawControllers();
+            var xinputSlots = GenericXInputProtocol.EnumerateConnectedSlots();
             var usedBtIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             // 3. Standard HID Gamepads (both Bluetooth & USB Wired)
             var stdHidGamepads = allHid
                 .Where(h => h.UsagePage == 0x0001 && (h.Usage == 0x0005 || h.Usage == 0x0004))
                 .GroupBy(h => (h.VendorId, h.ProductId, h.IsBluetooth))
-                .Select(g => g.First())
+                .Select(g => g.OrderByDescending(h => h.DevicePath.Contains("&ig_", StringComparison.OrdinalIgnoreCase))
+                    .ThenByDescending(h => !string.IsNullOrEmpty(h.BluetoothMac)).First())
                 .ToList();
 
             foreach (var hid in stdHidGamepads)
@@ -194,7 +223,13 @@ public sealed class DeviceManagerService
                     m.Descriptor.VendorId == hid.VendorId &&
                     m.Descriptor.ProductId == hid.ProductId &&
                     m.Descriptor.Mode == expectedMode))
+                {
+                    if (!string.IsNullOrEmpty(hid.BluetoothMac))
+                        foreach (var paired in pairedBtGamepads.Where(bt =>
+                            string.Equals(bt.MacAddress, hid.BluetoothMac, StringComparison.OrdinalIgnoreCase)))
+                            usedBtIds.Add(paired.DeviceId);
                     continue;
+                }
 
                 var raw = rawControllers.FirstOrDefault(r => r.HardwareVendorId == hid.VendorId && r.HardwareProductId == hid.ProductId);
                 var gp = raw != null ? Gamepad.FromGameController(raw) : null;
@@ -229,8 +264,11 @@ public sealed class DeviceManagerService
 
                 bool alreadyMatched = matchedGamepads.Any(m =>
                     m.Descriptor.Mode == ConnectionMode.Bluetooth &&
-                    (m.Descriptor.DisplayName.Contains(bt.Name, StringComparison.OrdinalIgnoreCase) ||
-                     bt.Name.Contains(m.Descriptor.DisplayName, StringComparison.OrdinalIgnoreCase)));
+                    (Identity(m).Address is { Length: > 0 } mac && !string.IsNullOrEmpty(bt.MacAddress)
+                        ? string.Equals(mac, bt.MacAddress, StringComparison.OrdinalIgnoreCase)
+                        : !string.IsNullOrWhiteSpace(bt.Name) &&
+                          (m.Descriptor.DisplayName.Contains(bt.Name, StringComparison.OrdinalIgnoreCase) ||
+                           bt.Name.Contains(m.Descriptor.DisplayName, StringComparison.OrdinalIgnoreCase))));
 
                 if (bt.IsConnected)
                 {
@@ -255,30 +293,20 @@ public sealed class DeviceManagerService
 
             MergeXInputDevices(matchedGamepads, stdHidGamepads, xinputSlots);
 
-            // Reuse existing connected ActiveDevice instance if still present, avoiding handle teardown/reconnect
-            IGamepadProtocol? preserved = null;
-            IGamepadProtocol? preferred = null;
-            if (ActiveDevice is { } current)
-            {
-                int existingIdx = matchedGamepads.FindIndex(d =>
-                    string.Equals(d.DevicePath, current.DevicePath, StringComparison.OrdinalIgnoreCase));
-                if (existingIdx >= 0)
-                {
-                    preferred = matchedGamepads[existingIdx];
-                    var before = current.Descriptor;
-                    var after = preferred.Descriptor;
-                    if (current.IsConnected && before.Protocol == after.Protocol &&
-                        before.Mode == after.Mode && before.VendorId == after.VendorId &&
-                        before.ProductId == after.ProductId)
-                    {
-                        matchedGamepads[existingIdx] = current;
-                        preserved = current;
-                    }
-                }
-            }
-
             var audioEndpoints = await audioScan;
             if (_shuttingDown) return;
+
+            // Never carry a session across a slot reassignment or a transport change.
+            IGamepadProtocol? preserved = null;
+            if (ActiveDevice is { IsConnected: true } current && current.FailedWriteCount == _writesFailedAtConnect &&
+                Resolve(Identity(current), matchedGamepads) is { } next &&
+                Identity(current) == Identity(next) && current.Descriptor == next.Descriptor &&
+                (current is not BluetoothGamepadProtocol previousInput || previousInput.SameInputAs(next)))
+            {
+                matchedGamepads[matchedGamepads.IndexOf(next)] = current;
+                preserved = current;
+            }
+            var preferred = Resolve(_preferred, matchedGamepads);
             _lastHidSnapshot = allHid;
             DiscoveredDevices.Clear();
             foreach (var dev in matchedGamepads)
@@ -287,15 +315,13 @@ public sealed class DeviceManagerService
             RebuildAllPeripherals(allHid, offlinePairedBt, audioEndpoints);
             InventoryChanged?.Invoke();
 
-            if (preserved != null)
-            {
-                PeripheralsChanged?.Invoke();
-            }
-            else
-            {
-                if (preferred != null && await SelectDeviceCoreAsync(preferred, saveDefaultProfiles: false))
-                    return;
+            // A temporary fallback must not overwrite the user's choice.
+            if (preferred != null && preferred != preserved &&
+                await SelectDeviceCoreAsync(preferred, saveDefaultProfiles: false))
+                return;
 
+            if (preserved is not { IsConnected: true })
+            {
                 foreach (var device in matchedGamepads)
                     if (device != preferred && await SelectDeviceCoreAsync(device, saveDefaultProfiles: false))
                         return;
@@ -306,8 +332,8 @@ public sealed class DeviceManagerService
                     LoadProfilesForActiveDevice();
                     ActiveDeviceChanged?.Invoke();
                 }
-                PeripheralsChanged?.Invoke();
             }
+            PeripheralsChanged?.Invoke();
         }
         finally
         {
@@ -337,15 +363,27 @@ public sealed class DeviceManagerService
         {
             var slot = remaining[0];
             var aliases = devices.Where(device => !matched.Contains(device) &&
-                device.DevicePath.Contains("&ig_", StringComparison.OrdinalIgnoreCase) &&
+                (device.DevicePath.Contains("&ig_", StringComparison.OrdinalIgnoreCase) ||
+                 hidGamepads.Any(hid => hid.DevicePath.Contains("&ig_", StringComparison.OrdinalIgnoreCase) &&
+                     hid.VendorId == device.Descriptor.VendorId && hid.ProductId == device.Descriptor.ProductId &&
+                     hid.IsBluetooth == (device.Descriptor.Mode == ConnectionMode.Bluetooth))) &&
                 (!slot.HasIdentity || (device.Descriptor.VendorId == slot.VendorId &&
                     device.Descriptor.ProductId == slot.ProductId))).ToList();
             if (aliases.Count == 1)
                 Merge(aliases[0], slot);
         }
 
+        // Several identical controllers can share one grouped HID alias. Keep
+        // each live slot, without attaching the alias's identity to a random slot.
+        devices.RemoveAll(device => device is BluetoothGamepadProtocol &&
+            device.DevicePath.Contains("&ig_", StringComparison.OrdinalIgnoreCase) &&
+            remaining.Count(slot => slot.HasIdentity && slot.VendorId == device.Descriptor.VendorId &&
+                slot.ProductId == device.Descriptor.ProductId) > 1);
+
         foreach (var slot in remaining)
-            devices.Add(new GenericXInputProtocol(slot.Index));
+            devices.Add(new GenericXInputProtocol(slot.Index, slot.HasIdentity
+                ? DeviceCatalog.CreateXInputDescriptor(slot.Index) with { VendorId = slot.VendorId, ProductId = slot.ProductId }
+                : null));
 
         void Merge(IGamepadProtocol device, XInputSlot slot)
         {
@@ -353,7 +391,8 @@ public sealed class DeviceManagerService
             remaining.Remove(slot);
             if (!device.SupportsHardwareConfig)
                 devices[devices.IndexOf(device)] = new GenericXInputProtocol(slot.Index, device.Descriptor,
-                    (device as BluetoothGamepadProtocol)?.BluetoothInfo, (device as BluetoothGamepadProtocol)?.WinRtGamepad);
+                    (device as BluetoothGamepadProtocol)?.BluetoothInfo, (device as BluetoothGamepadProtocol)?.WinRtGamepad,
+                    (device as BluetoothGamepadProtocol)?.Address);
         }
     }
 
@@ -385,8 +424,9 @@ public sealed class DeviceManagerService
                     : $"游戏手柄 · {d.ModelCode}",
                 Category = PeripheralCategory.Gamepad,
                 ConnectionMode = d.Mode,
-                IsConnected = true,
-                IsActive = ActiveDevice == dev,
+                IsConnected = ActiveDevice == dev ? dev.IsConnected :
+                    dev is GenericXInputProtocol or BluetoothGamepadProtocol { HasInput: true },
+                IsActive = ActiveDevice == dev && dev.IsConnected,
                 BatteryPercent = ActiveDevice == dev && LatestState.BatteryLevel is >= 0 and <= 100
                     ? LatestState.BatteryLevel : bluetooth?.BatteryLevel,
                 BatteryBand = ActiveDevice == dev ? LatestState.BatteryBand : null,
@@ -475,7 +515,9 @@ public sealed class DeviceManagerService
 
     private async Task<(bool Connected, IGamepadProtocol? Protocol)> AddBluetoothGamepadCoreAsync(BluetoothGamepadInfo btInfo)
     {
-        var existing = AllPeripherals.FirstOrDefault(item => item.BluetoothDeviceId == btInfo.DeviceId)?.GamepadProtocol;
+        var existing = AllPeripherals.FirstOrDefault(item => item.BluetoothDeviceId == btInfo.DeviceId)?.GamepadProtocol
+            ?? DiscoveredDevices.FirstOrDefault(device => !string.IsNullOrEmpty(btInfo.MacAddress) &&
+                string.Equals(Identity(device).Address, btInfo.MacAddress, StringComparison.OrdinalIgnoreCase));
 
         if (existing != null)
         {
@@ -531,6 +573,7 @@ public sealed class DeviceManagerService
             GamepadProtocol = proto
         });
 
+        InventoryChanged?.Invoke();
         bool selectedOk = await SelectDeviceCoreAsync(proto);
         return (selectedOk, proto);
     }
@@ -550,13 +593,14 @@ public sealed class DeviceManagerService
                     LoadProfilesForActiveDevice();
                     ActiveDeviceChanged?.Invoke();
                 }
+                if (Resolve(_preferred, DiscoveredDevices) == device) _preferred = null;
                 DiscoveredDevices.Remove(device);
             }
             AllPeripherals.Remove(item);
             InventoryChanged?.Invoke();
             if (ActiveDevice == null && item.GamepadProtocol != null)
                 foreach (var candidate in DiscoveredDevices)
-                    if (await SelectDeviceCoreAsync(candidate))
+                    if (await SelectDeviceCoreAsync(candidate, saveDefaultProfiles: false))
                         break;
             PeripheralsChanged?.Invoke();
         }
@@ -568,11 +612,20 @@ public sealed class DeviceManagerService
 
     public async Task<bool> SelectDeviceAsync(IGamepadProtocol device)
     {
+        if (await TrySelectAsync(device)) return true;
+        // Windows may publish HID before the input route. Re-enumerate once,
+        // outside the selection lock, then resolve the original card again.
+        if (_shuttingDown) return false;
+        await ScanAndConnectAsync();
+        return await TrySelectAsync(device);
+    }
+
+    private async Task<bool> TrySelectAsync(IGamepadProtocol device)
+    {
         await _deviceLock.WaitAsync();
         try
         {
-            var current = DiscoveredDevices.FirstOrDefault(candidate =>
-                string.Equals(candidate.DevicePath, device.DevicePath, StringComparison.OrdinalIgnoreCase));
+            var current = Resolve(Identity(device), DiscoveredDevices);
             return !_shuttingDown && current != null && await SelectDeviceCoreAsync(current);
         }
         finally
@@ -583,9 +636,14 @@ public sealed class DeviceManagerService
 
     private async Task<bool> SelectDeviceCoreAsync(IGamepadProtocol device, bool saveDefaultProfiles = true)
     {
-        if (ActiveDevice == device && device.IsConnected) return true;
+        if (ActiveDevice == device && device.IsConnected && device.FailedWriteCount == _writesFailedAtConnect)
+        {
+            if (saveDefaultProfiles) _preferred = Identity(device);
+            return true;
+        }
         if ((ActiveDevice != null || saveDefaultProfiles) && !await SaveLocalProfilesAsync()) return false;
-        if (ActiveDevice == device)
+        if (ActiveDevice is { } previous &&
+            string.Equals(previous.DevicePath, device.DevicePath, StringComparison.OrdinalIgnoreCase))
             await DisconnectActiveDeviceAsync();
 
         GamepadLiveState? initialState = null;
@@ -593,9 +651,12 @@ public sealed class DeviceManagerService
         device.StateUpdated += capture;
         device.PacketLogged += OnPacketLogged;
         bool connected;
+        int failures = device.FailedWriteCount;
         try
         {
-            connected = await device.ConnectAsync() && device.IsConnected;
+            connected = await device.ConnectAsync() && device.IsConnected && failures == device.FailedWriteCount;
+            if (failures != device.FailedWriteCount)
+                OnPacketLogged($"连接 {device.Descriptor.DisplayName} 失败：初始化报文写入失败。");
         }
         catch (Exception ex)
         {
@@ -614,12 +675,15 @@ public sealed class DeviceManagerService
         }
         if (connected)
         {
+            _writesFailedAtConnect = failures;
             ActiveDevice = device;
             LoadProfilesForActiveDevice();
             long generation = ++_connectionGeneration;
             _activeStateHandler = state => OnDeviceStateUpdated(device, generation, state);
             device.StateUpdated += _activeStateHandler;
             connected = device.IsConnected;
+            if (connected && (saveDefaultProfiles || _preferred == null || Resolve(_preferred, DiscoveredDevices) == device))
+                _preferred = Identity(device);
             PublishState(connected ? initialState ?? new GamepadLiveState { IsConnected = true } : new GamepadLiveState());
         }
         else
@@ -647,7 +711,11 @@ public sealed class DeviceManagerService
         device.PacketLogged -= OnPacketLogged;
         _activeStateHandler = null;
         var previous = AllPeripherals.FirstOrDefault(item => item.GamepadProtocol == device);
-        if (previous != null) previous.IsActive = false;
+        if (previous != null)
+        {
+            previous.IsActive = false;
+            if (device.SupportsHardwareConfig || !device.IsConnected) previous.IsConnected = false;
+        }
         ActiveDevice = null;
         PublishState(new GamepadLiveState());
         await DisconnectDeviceAsync(device);
@@ -706,7 +774,11 @@ public sealed class DeviceManagerService
                 return;
             }
             if (await SaveLocalProfilesAsync())
+            {
                 await apply(device is { IsConnected: true } ? device : null, profile);
+                if (device != null && device.FailedWriteCount != _writesFailedAtConnect)
+                    ConnectionLost?.Invoke();
+            }
         }
         catch (Exception ex)
         {
@@ -808,6 +880,7 @@ public sealed class DeviceManagerService
             {
                 activeItem.IsConnected = state.IsConnected;
                 activeItem.IsActive = state.IsConnected;
+                if (!state.IsConnected) ConnectionLost?.Invoke();
                 ActiveDeviceChanged?.Invoke();
             }
             if (batteryChanged || connectionChanged) PeripheralsChanged?.Invoke();

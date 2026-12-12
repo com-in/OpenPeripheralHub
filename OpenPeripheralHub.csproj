@@ -23,7 +23,7 @@
     <!-- The .NET 8 SDK's Git integration cannot read SHA-256 repositories. -->
     <EnableSourceControlManagerQueries Condition="$(NETCoreSdkVersion.StartsWith('8.'))">false</EnableSourceControlManagerQueries>
     <EnableMsixTooling>true</EnableMsixTooling>
-    <DefaultItemExcludes>$(DefaultItemExcludes);OpenPeripheralHub\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);OpenPeripheralHub\**;Tests\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

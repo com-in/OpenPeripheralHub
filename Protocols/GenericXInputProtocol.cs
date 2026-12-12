@@ -23,15 +23,17 @@ public sealed class GenericXInputProtocol : IGamepadProtocol
     public bool IsConnected => _connected;
     public bool SupportsHardwareConfig => false;
     internal BluetoothGamepadInfo? BluetoothInfo { get; }
+    internal string? Address { get; }
     internal uint SlotIndex => _userIndex;
 
     public event Action<GamepadLiveState>? StateUpdated;
     public event Action<string>? PacketLogged;
 
-    public GenericXInputProtocol(uint userIndex, DeviceDescriptor? device = null, BluetoothGamepadInfo? bluetoothInfo = null, Gamepad? gamepad = null)
+    public GenericXInputProtocol(uint userIndex, DeviceDescriptor? device = null, BluetoothGamepadInfo? bluetoothInfo = null, Gamepad? gamepad = null, string? address = null)
     {
         _userIndex = userIndex;
         BluetoothInfo = bluetoothInfo;
+        Address = address ?? bluetoothInfo?.MacAddress;
         _gamepad = gamepad;
         Descriptor = device == null
             ? DeviceCatalog.CreateXInputDescriptor(userIndex)

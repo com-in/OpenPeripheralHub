@@ -318,7 +318,7 @@ public sealed partial class HomePage : Page
             var manager = App.DeviceManager;
             if (!await manager.SelectDeviceAsync(requested) ||
                 manager.ActiveDevice is not { IsConnected: true } active ||
-                !string.Equals(active.DevicePath, requested.DevicePath, StringComparison.OrdinalIgnoreCase))
+                !manager.IsSelected(requested))
             {
                 App.MainWindowInstance?.ShowToast("设备连接失败", $"无法选中 {item.Name}，请检查连接状态。", InfoBarSeverity.Error);
                 return;

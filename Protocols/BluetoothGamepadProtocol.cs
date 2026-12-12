@@ -26,6 +26,11 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
     public bool IsConnected => _connected;
     public bool SupportsHardwareConfig => false;
     public BluetoothGamepadInfo? BluetoothInfo => _btInfo;
+    internal bool HasInput => _rawController != null || _winRtGamepad != null;
+    internal string? Address => !string.IsNullOrWhiteSpace(_btInfo?.MacAddress)
+        ? _btInfo.MacAddress : _hidInfo?.BluetoothMac;
+    internal bool SameInputAs(IGamepadProtocol other) => other is BluetoothGamepadProtocol bt &&
+        ReferenceEquals(_rawController, bt._rawController) && ReferenceEquals(_winRtGamepad, bt._winRtGamepad);
 
     public event Action<GamepadLiveState>? StateUpdated;
     public event Action<string>? PacketLogged;

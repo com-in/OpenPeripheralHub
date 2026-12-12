@@ -12,6 +12,7 @@ public sealed partial class MchoseSettingsPanel : UserControl
     private MchoseMouseSettings? _mouseSettings;
     private string? _path;
     private bool _busy;
+    private bool _retryOnScan;
     private bool _pendingRead;
     private bool _keyWasRead;
 
@@ -34,7 +35,8 @@ public sealed partial class MchoseSettingsPanel : UserControl
         var mouse = MchoseMouseProtocol.Find(collections);
         var keyboard = MchoseViaKeyboard.Find(collections);
         string? path = mouse?.DevicePath ?? keyboard?.DevicePath;
-        if (_path == path) return;
+        if (_path == path && (!_retryOnScan || _busy || _pendingRead)) return;
+        _retryOnScan = false;
         _path = path;
         _mouse = mouse;
         _keyboard = keyboard;
@@ -151,10 +153,18 @@ public sealed partial class MchoseSettingsPanel : UserControl
         _busy = true;
         ReloadButton.IsEnabled = MouseFields.IsEnabled = KeyboardFields.IsEnabled = false;
         StatusText.Text = "正在与设备通信…";
-        try { await operation(); }
+        try
+        {
+            await operation();
+            if (_path == path) _retryOnScan = false;
+        }
         catch (Exception ex) when (ex is IOException or TimeoutException or ArgumentOutOfRangeException)
         {
-            if (_path == path) StatusText.Text = ex.Message;
+            if (_path == path)
+            {
+                _retryOnScan = true;
+                StatusText.Text = ex.Message;
+            }
         }
         finally
         {

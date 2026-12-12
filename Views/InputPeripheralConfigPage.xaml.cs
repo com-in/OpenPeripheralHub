@@ -160,7 +160,8 @@ public sealed partial class InputPeripheralConfigPage : Page
 
     private void BindVendor(XiberiaHidProtocol? protocol)
     {
-        if (protocol?.DevicePath == _vendor?.DevicePath) return;
+        if (protocol?.DevicePath == _vendor?.DevicePath &&
+            (protocol == null || _vendorBusy || _autoReadPending || _vendorSettings != null)) return;
         _autoReadCancellation?.Cancel();
         _autoReadPending = protocol != null;
         _vendor = protocol;

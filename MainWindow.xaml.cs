@@ -47,6 +47,7 @@ public sealed partial class MainWindow : Window
         WatchDevices(MediaDevice.GetAudioRenderSelector());
         RawGameController.RawGameControllerAdded += ControllerChanged;
         RawGameController.RawGameControllerRemoved += ControllerChanged;
+        App.DeviceManager.ConnectionLost += QueueDeviceRefresh;
         _ = InitializeDevicesAsync();
     }
 
@@ -128,6 +129,7 @@ public sealed partial class MainWindow : Window
     private async void OnWindowClosed(object sender, WindowEventArgs args)
     {
         _isClosed = true;
+        App.DeviceManager.ConnectionLost -= QueueDeviceRefresh;
         _deviceChangeTimer.Stop();
         RawGameController.RawGameControllerAdded -= ControllerChanged;
         RawGameController.RawGameControllerRemoved -= ControllerChanged;
