@@ -2,10 +2,15 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Services/ControllerIdentity.cs" />
+    <Compile Include="../Services/ProfileStorageService.cs" />
+    <Compile Include="../Models/GamepadProfile.cs" />
+    <Compile Include="../Protocols/Win32HidTransport.cs" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
   </ItemGroup>
 </Project>

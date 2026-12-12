@@ -20,6 +20,8 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
     private int _polling;
     private int _readFailures;
     private int _tickCount;
+    private int _vibrationSequence;
+    private bool _vibrating;
 
     public DeviceDescriptor Descriptor { get; }
     public string DevicePath { get; }
@@ -55,7 +57,7 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
             pid,
             hasTriggerMotors: winRtGamepad != null,
             isBle: btInfo.IsBle,
-            isBluetooth: true);
+            isBluetooth: true) with { ContainerId = hidInfo?.ContainerId ?? Guid.Empty };
 
         DevicePath = $"bt://{(string.IsNullOrEmpty(btInfo.MacAddress) ? btInfo.DeviceId : btInfo.MacAddress)}";
         _state.FirmwareVersion = btInfo.IsBle ? "Bluetooth LE (HOGP)" : "Bluetooth Classic (HID)";
@@ -83,7 +85,7 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
             hidInfo.ProductId,
             hasTriggerMotors: winRtGamepad != null,
             isBle: hidInfo.IsBluetoothLe,
-            isBluetooth: hidInfo.IsBluetooth);
+            isBluetooth: hidInfo.IsBluetooth) with { ContainerId = hidInfo.ContainerId };
 
         DevicePath = hidInfo.DevicePath;
         _state.FirmwareVersion = hidInfo.IsBluetooth
@@ -139,15 +141,24 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
         RawGameController.RawGameControllerRemoved -= OnRawControllerRemoved;
 
         _connected = false;
+        Interlocked.Increment(ref _vibrationSequence);
+        if (_vibrating && _winRtGamepad is { } vibrating)
+        {
+            try { vibrating.Vibration = new GamepadVibration(); }
+            catch (Exception ex) { Log(ex.Message); }
+        }
+        _vibrating = false;
         if (Interlocked.Exchange(ref _pollTimer, null) is { } timer)
             await timer.DisposeAsync();
+        _rawController = null;
+        _winRtGamepad = null;
         _state.IsConnected = false;
         StateUpdated?.Invoke(_state.Clone());
     }
 
     private void OnWinRtGamepadAdded(object? sender, Gamepad gp)
     {
-        if (_winRtGamepad == null)
+        if (_connected && _winRtGamepad == null)
         {
             BindInputSources();
             if (_winRtGamepad != null)
@@ -166,7 +177,7 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
 
     private void OnRawControllerAdded(object? sender, RawGameController raw)
     {
-        if (_rawController == null)
+        if (_connected && _rawController == null)
         {
             BindInputSources();
             if (_rawController != null)
@@ -179,31 +190,33 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
         if (ReferenceEquals(_rawController, raw))
         {
             _rawController = null;
+            _winRtGamepad = null;
+            _connected = false;
+            StateUpdated?.Invoke(new GamepadLiveState());
             Log($"[Input] RawGameController 已断开 ({Descriptor.DisplayName})");
         }
+    }
+
+    internal static RawGameController? MatchRaw(IEnumerable<RawGameController> sources,
+        HidDeviceInfo? hid, BluetoothGamepadInfo? paired)
+    {
+        var matches = sources.Where(r => hid != null
+            ? r.HardwareVendorId == hid.VendorId && r.HardwareProductId == hid.ProductId
+            : paired != null && !string.IsNullOrWhiteSpace(paired.Name) &&
+              !string.IsNullOrWhiteSpace(r.DisplayName) &&
+              (r.DisplayName.Contains(paired.Name, StringComparison.OrdinalIgnoreCase) ||
+               paired.Name.Contains(r.DisplayName, StringComparison.OrdinalIgnoreCase))).ToArray();
+        if (matches.Length == 1) return matches[0];
+        // Never send input or vibration to the first of several indistinguishable devices.
+        var routes = matches.Where(r => r.IsWireless == (hid?.IsBluetooth ?? true)).Take(2).ToArray();
+        return routes.Length == 1 ? routes[0] : null;
     }
 
     private void BindInputSources()
     {
         try
         {
-            if (_rawController == null)
-            {
-                var raws = RawGameController.RawGameControllers;
-                if (_hidInfo != null)
-                {
-                    _rawController = raws.FirstOrDefault(r =>
-                        r.HardwareVendorId == _hidInfo.VendorId &&
-                        r.HardwareProductId == _hidInfo.ProductId);
-                }
-                if (_rawController == null && _btInfo != null)
-                {
-                    _rawController = raws.FirstOrDefault(r =>
-                        !string.IsNullOrWhiteSpace(r.DisplayName) &&
-                        (r.DisplayName.Contains(_btInfo.Name, StringComparison.OrdinalIgnoreCase) ||
-                         _btInfo.Name.Contains(r.DisplayName, StringComparison.OrdinalIgnoreCase)));
-                }
-            }
+            _rawController ??= MatchRaw(RawGameController.RawGameControllers, _hidInfo, _btInfo);
 
             if (_winRtGamepad == null && _rawController != null)
             {
@@ -360,11 +373,13 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
 
     public async Task TestVibrationAsync(byte leftMotor, byte rightMotor, int durationMs = 600)
     {
+        if (!_connected) return;
         if (_winRtGamepad == null)
             BindInputSources();
 
         if (_winRtGamepad is { } gamepad)
         {
+            int sequence = Interlocked.Increment(ref _vibrationSequence);
             gamepad.Vibration = new GamepadVibration
             {
                 LeftMotor = leftMotor / 255.0,
@@ -372,13 +387,17 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
                 LeftTrigger = (leftMotor / 255.0) * 0.5,
                 RightTrigger = (rightMotor / 255.0) * 0.5
             };
+            _vibrating = true;
             Log($"[Bluetooth] GamepadVibration(L={leftMotor}, R={rightMotor})");
 
             if (durationMs > 0)
             {
                 await Task.Delay(durationMs);
-                if (ReferenceEquals(_winRtGamepad, gamepad))
+                if (sequence == _vibrationSequence && ReferenceEquals(_winRtGamepad, gamepad))
+                {
                     gamepad.Vibration = new GamepadVibration();
+                    _vibrating = false;
+                }
             }
             return;
         }

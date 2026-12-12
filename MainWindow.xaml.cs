@@ -85,8 +85,9 @@ public sealed partial class MainWindow : Window
     private void QueueDeviceRefresh() => DispatcherQueue.TryEnqueue(() =>
     {
         if (_isClosed) return;
-        _deviceChangeTimer.Stop();
-        _deviceChangeTimer.Start();
+        App.DeviceManager.InvalidateInventory();
+        // Bound refresh latency even when hotplug events keep arriving.
+        if (!_deviceChangeTimer.IsRunning) _deviceChangeTimer.Start();
     });
 
     private void SetInitialWindowBounds(object sender, RoutedEventArgs e)

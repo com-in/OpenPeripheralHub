@@ -26,6 +26,7 @@ public sealed class PeripheralItem
     public BatteryBand? BatteryBand { get; set; }
     public string AddressOrIds { get; init; } = "";
     public string ProtocolBadge { get; init; } = "";
+    public System.Guid ContainerId { get; init; }
     public ushort VendorId { get; init; }
     public ushort ProductId { get; init; }
     public string? BluetoothDeviceId { get; init; }

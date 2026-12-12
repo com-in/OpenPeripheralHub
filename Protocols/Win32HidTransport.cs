@@ -21,7 +21,8 @@ public sealed record HidDeviceInfo(
     string ManufacturerName = "",
     bool IsBluetooth = false,
     bool IsBluetoothLe = false,
-    string BluetoothMac = ""
+    string BluetoothMac = "",
+    Guid ContainerId = default
 );
 
 public sealed class Win32HidTransport : IDisposable
@@ -201,7 +202,8 @@ public sealed class Win32HidTransport : IDisposable
                 try
                 {
                     Marshal.WriteInt32(detailBuf, IntPtr.Size == 8 ? 8 : 6);
-                    if (!SetupDiGetDeviceInterfaceDetail(devInfoSet, ref ifaceData, detailBuf, reqSize, out _, IntPtr.Zero))
+                    var node = new DeviceInfoData { Size = (uint)Marshal.SizeOf<DeviceInfoData>() };
+                    if (!SetupDiGetDeviceInterfaceDetail(devInfoSet, ref ifaceData, detailBuf, reqSize, out _, ref node))
                         continue;
 
                     string path = Marshal.PtrToStringUni(detailBuf + 4) ?? string.Empty;
@@ -251,7 +253,7 @@ public sealed class Win32HidTransport : IDisposable
                     results.Add(new HidDeviceInfo(
                         path, attrs.VendorID, attrs.ProductID, attrs.VersionNumber,
                         usagePage, usage, inLen, outLen,
-                        productName, manufacturerName, isBluetooth, isBleHid, btMac));
+                        productName, manufacturerName, isBluetooth, isBleHid, btMac, ReadContainerId(devInfoSet, ref node)));
                 }
                 finally
                 {
@@ -311,6 +313,38 @@ public sealed class Win32HidTransport : IDisposable
     private const uint DIGCF_PRESENT = 0x00000002;
     private const uint DIGCF_DEVICEINTERFACE = 0x00000010;
     private const int HIDP_STATUS_SUCCESS = 0x00110000;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DeviceInfoData
+    {
+        public uint Size;
+        public Guid ClassGuid;
+        public uint DevInst;
+        public IntPtr Reserved;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PropertyKey
+    {
+        public Guid Format;
+        public uint Id;
+    }
+
+    private static Guid ReadContainerId(IntPtr set, ref DeviceInfoData node)
+    {
+        // DEVPKEY_Device_ContainerId groups the collections of one physical device.
+        var key = new PropertyKey { Format = new Guid("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c"), Id = 2 };
+        return SetupDiGetDevicePropertyW(set, ref node, ref key, out uint type, out Guid id, 16, out _, 0)
+            && type == 13 ? id : Guid.Empty;
+    }
+
+    [DllImport("setupapi.dll", ExactSpelling = true)]
+    private static extern bool SetupDiGetDevicePropertyW(IntPtr set, ref DeviceInfoData node,
+        ref PropertyKey key, out uint type, out Guid data, uint size, out uint required, uint flags);
+
+    [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool SetupDiGetDeviceInterfaceDetail(IntPtr set, ref SP_DEVICE_INTERFACE_DATA iface,
+        IntPtr data, uint size, out uint required, ref DeviceInfoData node);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct SP_DEVICE_INTERFACE_DATA

@@ -16,6 +16,15 @@ public sealed class GenericXInputProtocol : IGamepadProtocol
     private Timer? _pollTimer;
     private volatile bool _connected;
     private long _nextBatteryRead;
+    private int _vibrationSequence;
+    private bool _vibrating;
+
+    private bool SlotMatches()
+    {
+        var ids = ReadIdentity(_userIndex);
+        return ids.VendorId == 0 || ids.ProductId == 0 || Descriptor.VendorId == 0 ||
+            (ids.VendorId == Descriptor.VendorId && ids.ProductId == Descriptor.ProductId);
+    }
     private readonly Gamepad? _gamepad;
 
     public DeviceDescriptor Descriptor { get; }
@@ -73,7 +82,7 @@ public sealed class GenericXInputProtocol : IGamepadProtocol
 
     public Task<bool> ConnectAsync(CancellationToken ct = default)
     {
-        if (XInputGetState(_userIndex, out _) != 0)
+        if (XInputGetState(_userIndex, out _) != 0 || !SlotMatches())
             return Task.FromResult(false);
 
         _connected = true;
@@ -87,6 +96,13 @@ public sealed class GenericXInputProtocol : IGamepadProtocol
 
     public async Task DisconnectAsync()
     {
+        Interlocked.Increment(ref _vibrationSequence);
+        if (_vibrating && _connected && SlotMatches())
+        {
+            var stop = new XINPUT_VIBRATION();
+            XInputSetState(_userIndex, ref stop);
+        }
+        _vibrating = false;
         _connected = false;
         if (Interlocked.Exchange(ref _pollTimer, null) is { } timer)
             await timer.DisposeAsync();
@@ -110,7 +126,8 @@ public sealed class GenericXInputProtocol : IGamepadProtocol
     private void PollState(object? _)
     {
         if (!_connected) return;
-        if (XInputGetState(_userIndex, out var xs) != 0)
+        if (XInputGetState(_userIndex, out var xs) != 0 ||
+            (Environment.TickCount64 >= _nextBatteryRead && !SlotMatches()))
         {
             _connected = false;
             StateUpdated?.Invoke(new GamepadLiveState());
@@ -150,16 +167,20 @@ public sealed class GenericXInputProtocol : IGamepadProtocol
 
     public async Task TestVibrationAsync(byte leftMotor, byte rightMotor, int durationMs = 600)
     {
+        if (!_connected || !SlotMatches()) return;
+        int sequence = Interlocked.Increment(ref _vibrationSequence);
         var vib = new XINPUT_VIBRATION
         {
             wLeftMotorSpeed = (ushort)(leftMotor * 257),
             wRightMotorSpeed = (ushort)(rightMotor * 257)
         };
-        XInputSetState(_userIndex, ref vib);
+        _vibrating = XInputSetState(_userIndex, ref vib) == 0;
         Log($"[XInput] XInputSetState(L={vib.wLeftMotorSpeed}, R={vib.wRightMotorSpeed})");
         if (durationMs > 0)
         {
             await Task.Delay(durationMs);
+            if (!_connected || sequence != _vibrationSequence || !SlotMatches()) return;
+            _vibrating = false;
             var stop = new XINPUT_VIBRATION();
             XInputSetState(_userIndex, ref stop);
         }

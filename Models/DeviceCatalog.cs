@@ -33,7 +33,8 @@ public sealed record DeviceDescriptor(
     bool HasMotion = true,
     bool HasTriggerMotors = false,
     bool HasBackButtons = true,
-    int MaxReportRateHz = 1000
+    int MaxReportRateHz = 1000,
+    System.Guid ContainerId = default
 );
 
 public static class DeviceCatalog

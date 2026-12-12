@@ -17,13 +17,11 @@ public sealed class ProfileStorageService
     private string DefaultStorePath => Path.Combine(ProfilesDirectory, "profiles_store.json");
     private readonly SemaphoreSlim _writeLock = new(1, 1);
 
-    public ProfileStorageService()
-    {
-        ProfilesDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "OpenPeripheralHub",
-            "Profiles");
-    }
+    public ProfileStorageService() : this(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "OpenPeripheralHub", "Profiles")) { }
+
+    internal ProfileStorageService(string directory) => ProfilesDirectory = directory;
 
     public System.Collections.Generic.List<GamepadProfile>? LoadAllProfiles(string? deviceKey = null)
     {
