@@ -61,9 +61,16 @@ public sealed partial class HomePage : Page
         App.DeviceManager.PeripheralsChanged -= OnPeripheralsChanged;
     }
 
+    private bool _renderPending;
+
     private void OnPeripheralsChanged()
     {
-        DispatcherQueue?.TryEnqueue(RenderPeripherals);
+        if (_renderPending) return;
+        _renderPending = DispatcherQueue.TryEnqueue(() =>
+        {
+            _renderPending = false;
+            if (IsLoaded) RenderPeripherals();
+        });
     }
 
     private void RenderPeripherals()
@@ -289,6 +296,10 @@ public sealed partial class HomePage : Page
             }
             App.MainWindowInstance?.ShowToast("未能选中蓝牙手柄", $"请唤醒 {item.Name}，然后刷新扫描。", InfoBarSeverity.Warning);
         }
+        catch (Exception ex)
+        {
+            App.MainWindowInstance?.ShowToast("蓝牙连接失败", ex.Message, InfoBarSeverity.Error);
+        }
         finally
         {
             _deviceActionInProgress = false;
@@ -351,8 +362,11 @@ public sealed partial class HomePage : Page
         try
         {
             await App.DeviceManager.ScanAndConnectAsync();
-            RenderPeripherals();
             App.MainWindowInstance?.ShowToast("扫描完成", $"共发现 {App.DeviceManager.AllPeripherals.Count} 台外设。", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            App.MainWindowInstance?.ShowToast("扫描失败", ex.Message, InfoBarSeverity.Error);
         }
         finally
         {

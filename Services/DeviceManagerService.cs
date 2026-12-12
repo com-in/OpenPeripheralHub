@@ -14,6 +14,7 @@ public sealed class DeviceManagerService
 {
     private readonly SemaphoreSlim _deviceLock = new(1, 1);
     private Action<GamepadLiveState>? _activeStateHandler;
+    private long _connectionGeneration;
     private bool _shuttingDown;
     private List<HidDeviceInfo> _lastHidSnapshot = new();
     public ObservableCollection<IGamepadProtocol> DiscoveredDevices { get; } = new();
@@ -31,6 +32,7 @@ public sealed class DeviceManagerService
     public event Action? ActiveDeviceChanged;
     public event Action? ActiveProfileChanged;
     public event Action? PeripheralsChanged;
+    public event Action? InventoryChanged;
     public event Action<GamepadLiveState>? LiveStateUpdated;
 
     public DeviceManagerService()
@@ -120,7 +122,6 @@ public sealed class DeviceManagerService
                 }
             });
             var allHid = await Task.Run(() => Win32HidTransport.EnumerateDevices(null));
-            _lastHidSnapshot = allHid;
 
             // Identify which VID+PID pairs actually belong to Gamepads vs Keyboards/Mice
             // so vendor-defined HID interfaces on keyboards/mice/RGB hubs are NEVER misclassified as gamepads!
@@ -275,17 +276,18 @@ public sealed class DeviceManagerService
                 }
             }
 
+            var audioEndpoints = await audioScan;
+            if (_shuttingDown) return;
+            _lastHidSnapshot = allHid;
             DiscoveredDevices.Clear();
             foreach (var dev in matchedGamepads)
                 DiscoveredDevices.Add(dev);
 
-            RebuildAllPeripherals(allHid, offlinePairedBt, await audioScan);
+            RebuildAllPeripherals(allHid, offlinePairedBt, audioEndpoints);
+            InventoryChanged?.Invoke();
 
             if (preserved != null)
             {
-                foreach (var item in AllPeripherals)
-                    item.IsActive = item.GamepadProtocol == preserved;
-                ActiveDeviceChanged?.Invoke();
                 PeripheralsChanged?.Invoke();
             }
             else
@@ -303,6 +305,7 @@ public sealed class DeviceManagerService
                     LoadProfilesForActiveDevice();
                     ActiveDeviceChanged?.Invoke();
                 }
+                PeripheralsChanged?.Invoke();
             }
         }
         finally
@@ -454,7 +457,6 @@ public sealed class DeviceManagerService
         }
 
         foreach (var endpoint in audioEndpoints) AllPeripherals.Add(endpoint);
-        PeripheralsChanged?.Invoke();
     }
 
     public async Task<(bool Connected, IGamepadProtocol? Protocol)> AddBluetoothGamepadAsync(BluetoothGamepadInfo btInfo)
@@ -550,6 +552,7 @@ public sealed class DeviceManagerService
                 DiscoveredDevices.Remove(device);
             }
             AllPeripherals.Remove(item);
+            InventoryChanged?.Invoke();
             if (ActiveDevice == null && item.GamepadProtocol != null)
                 foreach (var candidate in DiscoveredDevices)
                     if (await SelectDeviceCoreAsync(candidate))
@@ -608,7 +611,8 @@ public sealed class DeviceManagerService
             await DisconnectActiveDeviceAsync();
             ActiveDevice = device;
             LoadProfilesForActiveDevice();
-            _activeStateHandler = state => OnDeviceStateUpdated(device, state);
+            long generation = ++_connectionGeneration;
+            _activeStateHandler = state => OnDeviceStateUpdated(device, generation, state);
             device.StateUpdated += _activeStateHandler;
             PublishState(initialState ?? new GamepadLiveState { IsConnected = true });
         }
@@ -621,7 +625,7 @@ public sealed class DeviceManagerService
 
         foreach (var item in AllPeripherals)
         {
-            item.IsActive = item.GamepadProtocol == ActiveDevice;
+            item.IsActive = ActiveDevice != null && item.GamepadProtocol == ActiveDevice;
             if (item.GamepadProtocol == device) item.IsConnected = connected;
         }
 
@@ -636,6 +640,8 @@ public sealed class DeviceManagerService
         device.StateUpdated -= _activeStateHandler;
         device.PacketLogged -= OnPacketLogged;
         _activeStateHandler = null;
+        var previous = AllPeripherals.FirstOrDefault(item => item.GamepadProtocol == device);
+        if (previous != null) previous.IsActive = false;
         ActiveDevice = null;
         PublishState(new GamepadLiveState());
         await DisconnectDeviceAsync(device);
@@ -745,12 +751,12 @@ public sealed class DeviceManagerService
         }
     }
 
-    private void OnDeviceStateUpdated(IGamepadProtocol device, GamepadLiveState state)
+    private void OnDeviceStateUpdated(IGamepadProtocol device, long generation, GamepadLiveState state)
     {
         var snapshot = state.Clone();
         App.MainWindowInstance?.DispatcherQueue.TryEnqueue(() =>
         {
-            if (!_shuttingDown && ActiveDevice == device)
+            if (!_shuttingDown && ActiveDevice == device && generation == _connectionGeneration)
                 PublishState(snapshot);
         });
     }
@@ -759,10 +765,12 @@ public sealed class DeviceManagerService
     {
         LatestRawState = state;
         LatestState = GamepadSignalProcessor.Process(state, ActiveProfile);
-        var activeItem = AllPeripherals.FirstOrDefault(p => p.GamepadProtocol == ActiveDevice);
+        var activeItem = ActiveDevice == null ? null : AllPeripherals.FirstOrDefault(p => p.GamepadProtocol == ActiveDevice);
         if (activeItem != null)
         {
             int? percent = state.BatteryLevel is >= 0 and <= 100 ? state.BatteryLevel : null;
+            if (percent == null && state.IsConnected && activeItem.BluetoothDeviceId != null)
+                percent = activeItem.BatteryPercent;
             bool batteryChanged = activeItem.BatteryPercent != percent || activeItem.BatteryBand != state.BatteryBand;
             activeItem.BatteryPercent = percent;
             activeItem.BatteryBand = state.BatteryBand;

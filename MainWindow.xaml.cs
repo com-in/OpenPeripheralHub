@@ -48,7 +48,11 @@ public sealed partial class MainWindow : Window
     }
     private async System.Threading.Tasks.Task InitializeDevicesAsync()
     {
-        await App.DeviceManager.ScanAndConnectAsync();
+        try { await App.DeviceManager.ScanAndConnectAsync(); }
+        catch (Exception ex)
+        {
+            if (!_isClosed) ShowToast("启动扫描失败", ex.Message, InfoBarSeverity.Error);
+        }
     }
 
     private bool _isClosed;

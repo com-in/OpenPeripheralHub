@@ -56,14 +56,14 @@ public sealed partial class InputPeripheralConfigPage : Page
         InitializeComponent();
         Loaded += (_, _) =>
         {
-            App.DeviceManager.PeripheralsChanged += RefreshDevices;
+            App.DeviceManager.InventoryChanged += RefreshDevices;
             LoadSettings();
             RefreshDevices();
             ScheduleVendorRead();
         };
         Unloaded += (_, _) =>
         {
-            App.DeviceManager.PeripheralsChanged -= RefreshDevices;
+            App.DeviceManager.InventoryChanged -= RefreshDevices;
             BindVendor(null);
         };
     }

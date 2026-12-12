@@ -14,6 +14,7 @@ public sealed partial class AudioPage : Page
     private static readonly string[] BlkLightingModes = ["常亮", "循环", "呼吸", "音乐"];
     private static readonly string[] SpiLightingModes = [.. BlkLightingModes, "设备灯光同步模式"];
     private string? _selectedId;
+    private string? _selectedBoardPath;
     private bool _binding;
     private bool _boardBusy;
     private bool _boardRead;
@@ -48,12 +49,12 @@ public sealed partial class AudioPage : Page
         McBandIndex.SelectedIndex = 0;
         Loaded += (_, _) =>
         {
-            App.DeviceManager.PeripheralsChanged += RefreshEndpoints;
+            App.DeviceManager.InventoryChanged += RefreshEndpoints;
             RefreshEndpoints();
         };
         Unloaded += (_, _) =>
         {
-            App.DeviceManager.PeripheralsChanged -= RefreshEndpoints;
+            App.DeviceManager.InventoryChanged -= RefreshEndpoints;
             StopMonitor("监听已停止。");
         };
     }
@@ -90,16 +91,33 @@ public sealed partial class AudioPage : Page
     {
         var devices = App.DeviceManager.GetHeadsetBoards();
         BoardCard.Visibility = devices.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (BoardCombo.ItemsSource is IAudioBoard[] old &&
-            old.Select(device => device.DevicePath).SequenceEqual(devices.Select(device => device.DevicePath))) return;
-        string? path = (BoardCombo.SelectedItem as IAudioBoard)?.DevicePath;
+        if (BoardCombo.ItemsSource is IAudioBoard[] old)
+        {
+            devices = devices.Select(device => old.FirstOrDefault(previous =>
+                previous.DevicePath == device.DevicePath && previous.GetType() == device.GetType() &&
+                previous.Name == device.Name) ?? device).ToArray();
+            if (old.SequenceEqual(devices)) return;
+        }
+        var previousBoard = BoardCombo.SelectedItem;
+        _binding = true;
         BoardCombo.ItemsSource = devices;
-        BoardCombo.SelectedItem = devices.FirstOrDefault(device => device.DevicePath == path) ?? devices.FirstOrDefault();
+        var selected = _selectedBoardPath == null ? devices.FirstOrDefault() :
+            devices.FirstOrDefault(device => device.DevicePath == _selectedBoardPath);
+        BoardCombo.SelectedItem = selected;
+        _selectedBoardPath ??= selected?.DevicePath;
+        _binding = false;
+        if (!ReferenceEquals(previousBoard, selected) || selected == null) ResetBoard();
     }
 
     private void Board_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (XiberiaApplyVolume == null) return;
+        if (_binding || XiberiaApplyVolume == null) return;
+        _selectedBoardPath = (BoardCombo.SelectedItem as IAudioBoard)?.DevicePath;
+        ResetBoard();
+    }
+
+    private void ResetBoard()
+    {
         _boardRead = false;
         _mcSleepRead = false;
         _mcMicRead = false;
@@ -113,7 +131,7 @@ public sealed partial class AudioPage : Page
         McSleepMinutes.Value = double.NaN;
         BoardEq.ItemsSource = (BoardCombo.SelectedItem as IAudioBoard)?.Presets;
         BoardEq.SelectedIndex = -1;
-        BoardStatus.Text = "读取耳机后可修改板载预设。";
+        BoardStatus.Text = BoardCombo.SelectedItem == null ? "请选择耳机。" : "读取耳机后可修改板载预设。";
         bool isBlkLighting = BoardCombo.SelectedItem is MchoseHeadsetProtocol { SupportsLighting: true };
         McLightMode.ItemsSource = isBlkLighting ? BlkLightingModes : SpiLightingModes;
         McLightSpeed.Minimum = isBlkLighting ? 10 : 20;
@@ -123,7 +141,8 @@ public sealed partial class AudioPage : Page
 
     private void UpdateBoardControls()
     {
-        BoardCombo.IsEnabled = BoardReadButton.IsEnabled = !_boardBusy;
+        BoardCombo.IsEnabled = !_boardBusy;
+        BoardReadButton.IsEnabled = !_boardBusy && BoardCombo.SelectedItem != null;
         BoardEq.IsEnabled = !_boardBusy && _boardRead;
         BoardApplyButton.IsEnabled = BoardEq.IsEnabled && BoardEq.SelectedIndex >= 0;
         bool isMc = BoardCombo.SelectedItem is MchoseMcHeadsetProtocol;
