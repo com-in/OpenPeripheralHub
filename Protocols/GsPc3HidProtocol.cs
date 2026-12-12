@@ -132,10 +132,11 @@ public sealed class GsPc3HidProtocol : IGamepadProtocol
         return _state.FirmwareVersion;
     }
 
-    public Task SwitchProfileAsync(int profileIndex)
+    public async Task SwitchProfileAsync(int profileIndex)
     {
-        _state.ActiveProfileIndex = profileIndex;
-        return SendCmdAsync(GsCmd.SetConfigPage, new byte[] { (byte)profileIndex });
+        int failures = FailedWriteCount;
+        await SendCmdAsync(GsCmd.SetConfigPage, new byte[] { (byte)profileIndex });
+        if (IsConnected && failures == FailedWriteCount) _state.ActiveProfileIndex = profileIndex;
     }
 
     public async Task<bool> SaveProfileAsync(GamepadProfile profile)

@@ -70,11 +70,12 @@ public sealed class StandardHidProtocol : IGamepadProtocol
         return _state.FirmwareVersion;
     }
 
-    public Task SwitchProfileAsync(int profileIndex)
+    public async Task SwitchProfileAsync(int profileIndex)
     {
         byte target = GetHardwareProfileNumber(profileIndex);
-        _state.ActiveProfileIndex = profileIndex;
-        return SendRawAsync(new byte[] { ReportIdCmd, 0x07, target }, $"SwitchProfile({target})");
+        int failures = FailedWriteCount;
+        await SendRawAsync(new byte[] { ReportIdCmd, 0x07, target }, $"SwitchProfile({target})");
+        if (IsConnected && failures == FailedWriteCount) _state.ActiveProfileIndex = profileIndex;
     }
 
     public async Task<bool> SaveProfileAsync(GamepadProfile profile)

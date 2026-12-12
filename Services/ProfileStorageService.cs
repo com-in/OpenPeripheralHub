@@ -27,9 +27,14 @@ public sealed class ProfileStorageService
 
     public System.Collections.Generic.List<GamepadProfile>? LoadAllProfiles(string? deviceKey = null)
     {
+        string path = GetStorePath(deviceKey);
+        return ReadStore(path) ?? ReadStore(path + ".bak");
+    }
+
+    private static List<GamepadProfile>? ReadStore(string path)
+    {
         try
         {
-            string path = GetStorePath(deviceKey);
             if (!File.Exists(path)) return null;
             string json = File.ReadAllText(path);
             var profiles = JsonSerializer.Deserialize<List<GamepadProfile>>(json, JsonOptions);
@@ -40,7 +45,7 @@ public sealed class ProfileStorageService
 
             return profiles.OrderBy(profile => profile.ProfileIndex).ToList();
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             return null;
         }
@@ -50,17 +55,27 @@ public sealed class ProfileStorageService
     {
         string path = GetStorePath(deviceKey);
         string json = JsonSerializer.Serialize(profiles, JsonOptions);
-        string tempPath = path + ".tmp";
-        await _writeLock.WaitAsync();
+        string tempPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        await _writeLock.WaitAsync().ConfigureAwait(false);
         try
         {
             Directory.CreateDirectory(ProfilesDirectory);
-            await File.WriteAllTextAsync(tempPath, json);
-            File.Move(tempPath, path, overwrite: true);
+            await File.WriteAllTextAsync(tempPath, json).ConfigureAwait(false);
+            if (ReadStore(tempPath) == null)
+                throw new IOException("方案内容无效，已保留上次保存的配置。");
+            if (File.Exists(path))
+            {
+                string backup = ReadStore(path) != null ? path + ".bak" : path + "." + Guid.NewGuid().ToString("N") + ".invalid";
+                File.Replace(tempPath, path, backup);
+            }
+            else File.Move(tempPath, path);
         }
         finally
         {
             _writeLock.Release();
+            try { File.Delete(tempPath); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 
@@ -76,7 +91,7 @@ public sealed class ProfileStorageService
     public async Task<string> ExportProfileAsync(GamepadProfile profile, string? customPath = null)
     {
         if (customPath == null) Directory.CreateDirectory(ProfilesDirectory);
-        string path = customPath ?? Path.Combine(ProfilesDirectory, $"profile_{profile.ProfileIndex + 1}_{DateTime.Now:yyyyMMdd_HHmmss}.json");
+        string path = customPath ?? Path.Combine(ProfilesDirectory, $"profile_{profile.ProfileIndex + 1}_{DateTime.Now:yyyyMMdd_HHmmss_fffffff}_{Guid.NewGuid():N}.json");
         string json = JsonSerializer.Serialize(profile, JsonOptions);
         await File.WriteAllTextAsync(path, json);
         return path;

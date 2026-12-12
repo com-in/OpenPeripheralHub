@@ -128,7 +128,15 @@ public sealed partial class DashboardPage : Page
     private async void ProfileCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading || ProfileCombo.SelectedIndex < 0) return;
-        await App.DeviceManager.SelectProfileAsync(ProfileCombo.SelectedIndex);
+        int index = ProfileCombo.SelectedIndex;
+        ProfileCombo.IsEnabled = false;
+        try { await App.DeviceManager.SelectProfileAsync(index); }
+        finally
+        {
+            ProfileCombo.IsEnabled = true;
+            if (IsLoaded && ProfileCombo.SelectedIndex != App.DeviceManager.ActiveProfile.ProfileIndex)
+                BindData();
+        }
     }
 
     private void RefreshProfileComboLabels()

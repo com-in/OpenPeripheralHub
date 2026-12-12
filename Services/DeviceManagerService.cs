@@ -56,7 +56,7 @@ public sealed class DeviceManagerService
             await App.ProfileStorage.SaveAllProfilesAsync(Profiles, GetActiveDeviceKey());
             return true;
         }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
         {
             App.MainWindowInstance?.ShowToast("本地保存失败", ex.Message, Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
             return false;
@@ -666,10 +666,19 @@ public sealed class DeviceManagerService
         try
         {
             if (_shuttingDown || ActiveDevice != device || index < 0 || index >= Profiles.Count) return;
+            if (device is { IsConnected: true, SupportsHardwareConfig: true })
+            {
+                int failures = device.FailedWriteCount;
+                await device.SwitchProfileAsync(index);
+                if (!device.IsConnected || failures != device.FailedWriteCount)
+                    throw new IOException("手柄连接中断或写入失败，请重新选择方案。");
+            }
             ActiveProfile = Profiles[index];
             ActiveProfileChanged?.Invoke();
-            if (device is { IsConnected: true, SupportsHardwareConfig: true })
-                await device.SwitchProfileAsync(index);
+        }
+        catch (Exception ex)
+        {
+            App.MainWindowInstance?.ShowToast("切换方案失败", ex.Message, Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
         }
         finally
         {
@@ -742,7 +751,20 @@ public sealed class DeviceManagerService
             ActiveProfile = replacement;
             ActiveProfileChanged?.Invoke();
             if (resetHardware && ActiveDevice is { IsConnected: true, SupportsHardwareConfig: true } device)
-                await device.ResetProfileAsync(index);
+            {
+                try
+                {
+                    int failures = device.FailedWriteCount;
+                    await device.ResetProfileAsync(index);
+                    if (!device.IsConnected || failures != device.FailedWriteCount)
+                        throw new IOException("设备连接中断或写入失败。");
+                }
+                catch (Exception ex)
+                {
+                    App.MainWindowInstance?.ShowToast("本地已重置，板载重置失败", ex.Message, Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
+                    return false;
+                }
+            }
             return true;
         }
         finally
