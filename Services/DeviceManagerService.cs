@@ -210,6 +210,7 @@ public sealed class DeviceManagerService
 
                     if (matchingBt != null)
                     {
+                        if (!matchingBt.IsConnected && raw == null) continue;
                         usedBtIds.Add(matchingBt.DeviceId);
                         matchedGamepads.Add(new BluetoothGamepadProtocol(matchingBt with { IsConnected = true }, gp, raw, hid));
                         continue;
@@ -594,7 +595,7 @@ public sealed class DeviceManagerService
         bool connected;
         try
         {
-            connected = await device.ConnectAsync();
+            connected = await device.ConnectAsync() && device.IsConnected;
         }
         catch (Exception ex)
         {
@@ -609,12 +610,17 @@ public sealed class DeviceManagerService
         if (connected)
         {
             await DisconnectActiveDeviceAsync();
+            connected = device.IsConnected;
+        }
+        if (connected)
+        {
             ActiveDevice = device;
             LoadProfilesForActiveDevice();
             long generation = ++_connectionGeneration;
             _activeStateHandler = state => OnDeviceStateUpdated(device, generation, state);
             device.StateUpdated += _activeStateHandler;
-            PublishState(initialState ?? new GamepadLiveState { IsConnected = true });
+            connected = device.IsConnected;
+            PublishState(connected ? initialState ?? new GamepadLiveState { IsConnected = true } : new GamepadLiveState());
         }
         else
         {
@@ -625,7 +631,7 @@ public sealed class DeviceManagerService
 
         foreach (var item in AllPeripherals)
         {
-            item.IsActive = ActiveDevice != null && item.GamepadProtocol == ActiveDevice;
+            item.IsActive = ActiveDevice is { IsConnected: true } && item.GamepadProtocol == ActiveDevice;
             if (item.GamepadProtocol == device) item.IsConnected = connected;
         }
 
@@ -778,7 +784,8 @@ public sealed class DeviceManagerService
         var snapshot = state.Clone();
         App.MainWindowInstance?.DispatcherQueue.TryEnqueue(() =>
         {
-            if (!_shuttingDown && ActiveDevice == device && generation == _connectionGeneration)
+            if (!_shuttingDown && ActiveDevice == device && generation == _connectionGeneration &&
+                snapshot.IsConnected == device.IsConnected)
                 PublishState(snapshot);
         });
     }
@@ -800,6 +807,7 @@ public sealed class DeviceManagerService
             if (connectionChanged)
             {
                 activeItem.IsConnected = state.IsConnected;
+                activeItem.IsActive = state.IsConnected;
                 ActiveDeviceChanged?.Invoke();
             }
             if (batteryChanged || connectionChanged) PeripheralsChanged?.Invoke();

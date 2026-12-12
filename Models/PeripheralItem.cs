@@ -52,7 +52,7 @@ public sealed class PeripheralItem
         _ => "未知"
     };
 
-    public string StatusText => IsActive
+    public string StatusText => IsActive && IsConnected
         ? "当前配置中"
         : IsConnected
             ? "已连接"

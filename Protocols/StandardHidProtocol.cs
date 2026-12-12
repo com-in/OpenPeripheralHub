@@ -31,7 +31,14 @@ public sealed class StandardHidProtocol : IGamepadProtocol
         Descriptor = descriptor;
         _transport = new Win32HidTransport(hidInfo);
         _transport.ReportReceived += OnReportReceived;
+        _transport.Disconnected += OnDisconnected;
         _transport.TransportError += ex => Log($"[ERR] HID 传输异常: {ex.Message}");
+    }
+
+    private void OnDisconnected()
+    {
+        _state.IsConnected = false;
+        StateUpdated?.Invoke(new GamepadLiveState());
     }
 
     public async Task<bool> ConnectAsync(CancellationToken ct = default)
@@ -47,7 +54,7 @@ public sealed class StandardHidProtocol : IGamepadProtocol
         _heartbeatTimer?.Dispose();
         _heartbeatTimer = new Timer(_ => _ = SendHeartbeatAsync(false), null, 1500, 1500);
         StateUpdated?.Invoke(_state.Clone());
-        return true;
+        return IsConnected;
     }
 
     public async Task DisconnectAsync()

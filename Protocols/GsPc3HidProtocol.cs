@@ -78,6 +78,7 @@ public sealed class GsPc3HidProtocol : IGamepadProtocol
         Descriptor = descriptor;
         _transport = new Win32HidTransport(hidInfo);
         _transport.ReportReceived += OnReportReceived;
+        _transport.Disconnected += OnDisconnected;
         _transport.TransportError += ex => Log($"[ERR] GS-PC3 HID 异常: {ex.Message}");
     }
 
@@ -101,6 +102,12 @@ public sealed class GsPc3HidProtocol : IGamepadProtocol
         return pkt;
     }
 
+    private void OnDisconnected()
+    {
+        _state.IsConnected = false;
+        StateUpdated?.Invoke(new GamepadLiveState());
+    }
+
     public async Task<bool> ConnectAsync(CancellationToken ct = default)
     {
         if (!_transport.Open()) return false;
@@ -111,7 +118,7 @@ public sealed class GsPc3HidProtocol : IGamepadProtocol
         await SendCmdAsync(GsCmd.GetMacAddress);
         await SendCmdAsync(GsCmd.GetReportRate);
         StateUpdated?.Invoke(_state);
-        return true;
+        return IsConnected;
     }
 
     public async Task DisconnectAsync()

@@ -16,7 +16,9 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
     private Gamepad? _winRtGamepad;
     private RawGameController? _rawController;
     private Timer? _pollTimer;
-    private bool _connected;
+    private volatile bool _connected;
+    private int _polling;
+    private int _readFailures;
     private int _tickCount;
 
     public DeviceDescriptor Descriptor { get; }
@@ -105,6 +107,7 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
         RawGameController.RawGameControllerAdded += OnRawControllerAdded;
         RawGameController.RawGameControllerRemoved += OnRawControllerRemoved;
 
+        _readFailures = 0;
         _connected = true;
         _state.IsConnected = true;
         RefreshBattery();
@@ -207,6 +210,13 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
 
     private void PollState(object? _)
     {
+        if (Interlocked.Exchange(ref _polling, 1) != 0) return;
+        try { ReadInput(); }
+        finally { Volatile.Write(ref _polling, 0); }
+    }
+
+    private void ReadInput()
+    {
         if (!_connected) return;
         _tickCount++;
 
@@ -223,9 +233,9 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
 
         try
         {
-            if (_winRtGamepad != null)
+            if (_winRtGamepad is { } gamepad)
             {
-                var r = _winRtGamepad.GetCurrentReading();
+                var r = gamepad.GetCurrentReading();
                 _state.LeftStickX = Math.Clamp(r.LeftThumbstickX, -1.0, 1.0);
                 _state.LeftStickY = Math.Clamp(r.LeftThumbstickY, -1.0, 1.0);
                 _state.RightStickX = Math.Clamp(r.RightThumbstickX, -1.0, 1.0);
@@ -259,13 +269,13 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
 
                 StateUpdated?.Invoke(_state.Clone());
             }
-            else if (_rawController != null)
+            else if (_rawController is { } controller)
             {
-                bool[] buttons = new bool[_rawController.ButtonCount];
-                var switches = new GameControllerSwitchPosition[_rawController.SwitchCount];
-                double[] axes = new double[_rawController.AxisCount];
+                bool[] buttons = new bool[controller.ButtonCount];
+                var switches = new GameControllerSwitchPosition[controller.SwitchCount];
+                double[] axes = new double[controller.AxisCount];
 
-                _rawController.GetCurrentReading(buttons, switches, axes);
+                controller.GetCurrentReading(buttons, switches, axes);
 
                 if (axes.Length >= 2)
                 {
@@ -308,8 +318,18 @@ public sealed class BluetoothGamepadProtocol : IGamepadProtocol
 
                 StateUpdated?.Invoke(_state.Clone());
             }
+            _readFailures = 0;
         }
-        catch { }
+        catch (Exception ex)
+        {
+            if (!_connected || ++_readFailures < 3) return;
+            _connected = false;
+            _state.IsConnected = false;
+            _winRtGamepad = null;
+            _rawController = null;
+            Log($"[Input] 读取手柄失败：{ex.Message}");
+            StateUpdated?.Invoke(new GamepadLiveState());
+        }
     }
 
     private void RefreshBattery()

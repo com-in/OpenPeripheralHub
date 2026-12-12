@@ -42,6 +42,7 @@ public sealed class Win32HidTransport : IDisposable
 
     public event Action<byte[]>? ReportReceived;
     public event Action<Exception>? TransportError;
+    public event Action? Disconnected;
 
     public Win32HidTransport(HidDeviceInfo info)
     {
@@ -138,18 +139,24 @@ public sealed class Win32HidTransport : IDisposable
             try
             {
                 int n = await stream.ReadAsync(buffer, ct);
-                if (n == 0) break;
+                if (n == 0) throw new EndOfStreamException("HID 设备已停止传输。");
                 if (!ct.IsCancellationRequested)
                     ReportReceived?.Invoke(buffer.AsSpan(0, n).ToArray());
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 break;
             }
             catch (Exception ex)
             {
-                if (!ct.IsCancellationRequested)
+                if (ct.IsCancellationRequested || !ReferenceEquals(stream, _stream)) break;
+                LastError = ex.Message;
+                stream.Dispose();
+                if (!ct.IsCancellationRequested && ReferenceEquals(stream, _stream))
+                {
+                    Disconnected?.Invoke();
                     TransportError?.Invoke(ex);
+                }
                 break;
             }
         }

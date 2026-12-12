@@ -7,12 +7,19 @@ using Microsoft.UI.Xaml.Media.Animation;
 using OpenPeripheralHub.Models;
 using OpenPeripheralHub.Views;
 using Windows.Graphics;
+using Windows.Devices.Enumeration;
+using Windows.Media.Devices;
+using Windows.Gaming.Input;
 
 namespace OpenPeripheralHub;
 
 public sealed partial class MainWindow : Window
 {
     private readonly DispatcherQueueTimer _toastTimer;
+    private readonly DispatcherQueueTimer _deviceChangeTimer;
+    private readonly List<DeviceWatcher> _watchers = new();
+    private bool _refreshingDevices;
+    private bool _refreshPending;
 
     public MainWindow()
     {
@@ -31,8 +38,55 @@ public sealed partial class MainWindow : Window
         NavView.SelectedItem = NavView.MenuItems[0];
         NavigatePageOnly("Home");
 
+        _deviceChangeTimer = DispatcherQueue.CreateTimer();
+        _deviceChangeTimer.Interval = TimeSpan.FromMilliseconds(600);
+        _deviceChangeTimer.IsRepeating = false;
+        _deviceChangeTimer.Tick += (_, _) => _ = InitializeDevicesAsync();
+        WatchDevices("System.Devices.InterfaceClassGuid:=\"{4D1E55B2-F16F-11CF-88CB-001111000030}\"");
+        WatchDevices(MediaDevice.GetAudioCaptureSelector());
+        WatchDevices(MediaDevice.GetAudioRenderSelector());
+        RawGameController.RawGameControllerAdded += ControllerChanged;
+        RawGameController.RawGameControllerRemoved += ControllerChanged;
         _ = InitializeDevicesAsync();
     }
+
+    private void WatchDevices(string selector)
+    {
+        try
+        {
+            var watcher = DeviceInformation.CreateWatcher(selector);
+            watcher.Added += DeviceAdded;
+            watcher.Removed += DeviceRemoved;
+            watcher.Updated += DeviceUpdated;
+            watcher.Start();
+            _watchers.Add(watcher);
+        }
+        catch (Exception ex)
+        {
+            ShowToast("自动检测设备失败", ex.Message, InfoBarSeverity.Warning);
+        }
+    }
+
+    private void DeviceAdded(DeviceWatcher watcher, DeviceInformation device)
+    {
+        if (watcher.Status == DeviceWatcherStatus.EnumerationCompleted) QueueDeviceRefresh();
+    }
+
+    private void DeviceRemoved(DeviceWatcher watcher, DeviceInformationUpdate update) => QueueDeviceRefresh();
+
+    private void DeviceUpdated(DeviceWatcher watcher, DeviceInformationUpdate update)
+    {
+        if (update.Properties.ContainsKey("System.Devices.InterfaceEnabled")) QueueDeviceRefresh();
+    }
+
+    private void ControllerChanged(object? sender, RawGameController controller) => QueueDeviceRefresh();
+
+    private void QueueDeviceRefresh() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (_isClosed) return;
+        _deviceChangeTimer.Stop();
+        _deviceChangeTimer.Start();
+    });
 
     private void SetInitialWindowBounds(object sender, RoutedEventArgs e)
     {
@@ -48,10 +102,23 @@ public sealed partial class MainWindow : Window
     }
     private async System.Threading.Tasks.Task InitializeDevicesAsync()
     {
+        if (_isClosed) return;
+        if (_refreshingDevices)
+        {
+            _refreshPending = true;
+            return;
+        }
+        _refreshingDevices = true;
         try { await App.DeviceManager.ScanAndConnectAsync(); }
         catch (Exception ex)
         {
-            if (!_isClosed) ShowToast("启动扫描失败", ex.Message, InfoBarSeverity.Error);
+            if (!_isClosed) ShowToast("设备扫描失败", ex.Message, InfoBarSeverity.Error);
+        }
+        finally
+        {
+            _refreshingDevices = false;
+            if (_refreshPending && !_isClosed) _deviceChangeTimer.Start();
+            _refreshPending = false;
         }
     }
 
@@ -61,6 +128,17 @@ public sealed partial class MainWindow : Window
     private async void OnWindowClosed(object sender, WindowEventArgs args)
     {
         _isClosed = true;
+        _deviceChangeTimer.Stop();
+        RawGameController.RawGameControllerAdded -= ControllerChanged;
+        RawGameController.RawGameControllerRemoved -= ControllerChanged;
+        foreach (var watcher in _watchers)
+        {
+            watcher.Added -= DeviceAdded;
+            watcher.Removed -= DeviceRemoved;
+            watcher.Updated -= DeviceUpdated;
+            if (watcher.Status is DeviceWatcherStatus.Started or DeviceWatcherStatus.EnumerationCompleted)
+                watcher.Stop();
+        }
         _toastTimer.Stop();
         await App.DeviceManager.ShutdownAsync();
     }

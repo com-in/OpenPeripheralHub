@@ -53,7 +53,7 @@ public sealed partial class DashboardPage : Page
         if (dev != null)
         {
             var d = dev.Descriptor;
-            DeviceNameText.Text = d.DisplayName;
+            DeviceNameText.Text = dev.IsConnected ? d.DisplayName : $"{d.DisplayName} · 已断开";
             DeviceMetaText.Text = $"VID: 0x{d.VendorId:X4} · PID: 0x{d.ProductId:X4} · UsagePage: 0x{d.UsagePage:X4} · 协议: {d.Protocol}";
             FirmwareText.Text = string.IsNullOrWhiteSpace(state.FirmwareVersion)
                 ? $"连接方式：{d.Mode}" : $"{state.FirmwareVersion} · {d.Mode}";
